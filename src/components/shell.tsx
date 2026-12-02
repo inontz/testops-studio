@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Menu, Moon, Sun, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useStore, relativeTime } from "@/lib/store";
@@ -54,7 +54,7 @@ function ThemeToggle() {
   );
 }
 
-function LatestRunBadge() {
+function LatestRunBadge({ className }: { className?: string }) {
   const { state } = useStore();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -62,96 +62,124 @@ function LatestRunBadge() {
   const latest = state.runs[0];
   if (!latest) return null;
   return (
-    <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-      Latest: <b className="font-medium text-foreground">{latest.workflowName}</b>
+    <div className={"flex items-center gap-2 text-xs text-muted-foreground " + (className ?? "")}>
+      <span className="hidden lg:inline">Latest:</span>
+      <b className="font-medium text-foreground">{latest.workflowName}</b>
       <StatusBadge status={latest.status} />
       <span>{relativeTime(latest.startedAt)}</span>
     </div>
   );
 }
 
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // close the mobile menu whenever the route changes
+  useEffect(() => setMenuOpen(false), [pathname]);
+
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex w-full max-w-7xl">
-        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r p-4 md:flex">
-          <Link href="/" className="mb-6 flex items-center gap-2 px-2">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
+          <Link href="/" className="flex min-w-0 items-center gap-2">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
               T
             </span>
-            <div className="min-w-0">
-              <div className="text-sm leading-4 font-semibold">TestOps Studio</div>
-              <div className="text-[11px] text-muted-foreground">testing workflow platform</div>
+            <div className="hidden min-w-0 sm:block">
+              <div className="truncate text-sm leading-4 font-semibold">TestOps Studio</div>
+              <div className="hidden text-[11px] text-muted-foreground lg:block">testing workflow platform</div>
             </div>
           </Link>
-          <nav className="flex flex-col gap-1">
+
+          <nav className="ml-2 hidden items-center gap-1 md:flex" aria-label="Main">
             {NAV.map((n) => {
-              const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
+              const active = isActive(pathname, n.href);
               return (
                 <Link
                   key={n.href}
                   href={n.href}
+                  aria-current={active ? "page" : undefined}
                   className={
-                    "rounded-md px-3 py-2 text-sm transition-colors " +
+                    "relative rounded-md px-3 py-2 text-sm transition-colors " +
                     (active
-                      ? "bg-primary/10 font-medium text-primary"
+                      ? "font-medium text-primary"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground")
                   }
                 >
                   {n.label}
+                  {active && (
+                    <span className="absolute inset-x-3 -bottom-[9px] h-0.5 rounded-full bg-primary" />
+                  )}
                 </Link>
               );
             })}
           </nav>
-          <div className="mt-auto rounded-lg border bg-card p-3">
-            <div className="text-xs font-medium">Open source stack</div>
-            <div className="mt-2 flex flex-wrap gap-1">
-              <Badge variant="outline">E2E · Load</Badge>
-              <Badge variant="outline">API</Badge>
-              <Badge variant="outline">Sec</Badge>
-              <Badge variant="outline">Mobile</Badge>
-            </div>
-          </div>
-        </aside>
 
-        <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-10 flex items-center gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur sm:px-6">
-            <span className="font-semibold md:hidden">TestOps Studio</span>
-            <div className="flex-1" />
-            <LatestRunBadge />
-            <ThemeToggle />
-          </header>
-          <main className="min-w-0 p-4 sm:p-6">{children}</main>
-          <MobileNav pathname={pathname} />
+          <div className="flex-1" />
+
+          <LatestRunBadge className="hidden sm:flex" />
+
+          <ThemeToggle />
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+          </Button>
         </div>
-      </div>
-    </div>
-  );
-}
 
-function MobileNav({ pathname }: { pathname: string }) {
-  return (
-    <div className="sticky bottom-0 border-t bg-background p-3 md:hidden">
-      <div className="flex gap-1 overflow-x-auto">
-        {NAV.map((n) => {
-          const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
-          return (
-            <Link
-              key={n.href}
-              href={n.href}
-              className={
-                "rounded-full px-3 py-1.5 text-xs whitespace-nowrap " +
-                (active
-                  ? "bg-primary/10 font-medium text-primary"
-                  : "text-muted-foreground")
-              }
-            >
-              {n.label}
-            </Link>
-          );
-        })}
-      </div>
+        {menuOpen && (
+          <nav
+            className="border-t bg-background md:hidden"
+            aria-label="Main"
+          >
+            <div className="mx-auto flex w-full max-w-7xl flex-col p-2 sm:px-6">
+              {NAV.map((n) => {
+                const active = isActive(pathname, n.href);
+                return (
+                  <Link
+                    key={n.href}
+                    href={n.href}
+                    aria-current={active ? "page" : undefined}
+                    className={
+                      "rounded-md px-3 py-2.5 text-sm transition-colors " +
+                      (active
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground")
+                    }
+                  >
+                    {n.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        )}
+      </header>
+
+      <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
+
+      <footer className="border-t">
+        <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-2 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6">
+          <span>TestOps Studio — open-source testing workflow platform</span>
+          <div className="flex flex-wrap justify-center gap-1">
+            <Badge variant="outline">E2E · Load</Badge>
+            <Badge variant="outline">API</Badge>
+            <Badge variant="outline">Sec</Badge>
+            <Badge variant="outline">Mobile</Badge>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
