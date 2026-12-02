@@ -43,12 +43,14 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/shell";
+import { useTour } from "@/components/tour";
 import { defaultArgs, TOOLS, TOOL_MAP } from "@/lib/tools";
 import { nextRunIn, relativeTime, useStore } from "@/lib/store";
 import type { ToolId, Workflow, WorkflowStep } from "@/lib/types";
 
 export default function WorkflowsPage() {
   const { state, addWorkflow, updateWorkflow, removeWorkflow, runNow } = useStore();
+  const { phase: tourPhase } = useTour();
   const [editing, setEditing] = useState<Workflow | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -92,6 +94,10 @@ export default function WorkflowsPage() {
           setCreating(false);
           setEditing(null);
         }}
+        // while the intro tour is active, outside taps (e.g. on the tour
+        // tooltip) must not dismiss the builder — the tap's click would
+        // otherwise land on an unmounted element and the tour would stall
+        onDismissLocked={tourPhase === "active"}
         onSave={(data) => {
           if (editing) updateWorkflow(editing.id, data);
           else addWorkflow(data);
@@ -220,11 +226,13 @@ function WorkflowBuilder({
   workflow,
   onClose,
   onSave,
+  onDismissLocked,
 }: {
   open: boolean;
   workflow: Workflow | null;
   onClose: () => void;
   onSave: (w: Omit<Workflow, "id" | "createdAt">) => void;
+  onDismissLocked?: boolean;
 }) {
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
@@ -269,7 +277,7 @@ function WorkflowBuilder({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) onClose();
+        if (!o && !onDismissLocked) onClose();
       }}
     >
       <DialogContent className="sm:max-w-[660px]">
