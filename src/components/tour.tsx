@@ -38,6 +38,12 @@ type SpotStep = {
   advanceOn?: string;
   /** polled predicate that also advances when satisfied */
   gate?: Gate;
+  /**
+   * typing steps set this: the gate no longer auto-advances (a single letter
+   * would otherwise jump ahead and lock the input mid-typing) — instead the
+   * tooltip shows a Continue button, enabled once the gate is satisfied
+   */
+  confirm?: string;
   side?: "above";
   title: string;
   body: string;
@@ -88,16 +94,18 @@ const STEPS: TourStep[] = [
     target: "#wf-name",
     allow: "#wf-name",
     gate: "name",
+    confirm: "Continue",
     title: "Name your workflow",
-    body: 'Type a name — e.g. "My first workflow". The next step unlocks as soon as you\'ve typed something.',
+    body: 'Type a name — e.g. "My first workflow". Type as much as you like, then tap "Continue".',
   },
   {
     kind: "spot",
     target: "#wf-target",
     allow: "#wf-target",
     gate: "target",
+    confirm: "Continue",
     title: "Point it at a target",
-    body: "Tell it what to test — any URL works in this demo, e.g. https://app.example.com.",
+    body: 'Tell it what to test — any URL works in this demo, e.g. https://app.example.com. Then tap "Continue".',
   },
   {
     kind: "spot",
@@ -287,6 +295,7 @@ function TourOverlay({
     "[data-tour-ui]" +
     (stepDef.kind === "spot" && stepDef.allow ? ", " + stepDef.allow : "");
   const advanceOn = stepDef.kind === "spot" ? stepDef.advanceOn : undefined;
+  const confirmGate = stepDef.kind === "spot" && stepDef.confirm ? stepDef.gate : undefined;
 
   const jump = useCallback(
     (n: number) => {
@@ -306,6 +315,22 @@ function TourOverlay({
       goTo(Math.min(step + 1, STEPS.length - 1));
     }, 280);
   }, [step, goTo]);
+
+  // typing steps advance only via the Continue button / Enter key
+  const confirmAdvance = useCallback(() => {
+    advancedRef.current = step;
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    goTo(Math.min(step + 1, STEPS.length - 1));
+  }, [step, goTo]);
+
+  // re-render on every keystroke so the Continue button enables live
+  const [, setKeystroke] = useState(0);
+  useEffect(() => {
+    if (!(stepDef.kind === "spot" && stepDef.confirm)) return;
+    const onInput = () => setKeystroke((k) => k + 1);
+    document.addEventListener("input", onInput, true);
+    return () => document.removeEventListener("input", onInput, true);
+  }, [step, stepDef]);
 
   useEffect(
     () => () => {
@@ -339,7 +364,20 @@ function TourOverlay({
         return;
       }
       const t = e.target;
-      if (t instanceof Element && (t.closest("[data-tour-ui]") || t.closest(allow))) return;
+      if (t instanceof Element && (t.closest("[data-tour-ui]") || t.closest(allow))) {
+        // Enter inside the confirmed field acts as "Continue"
+        if (
+          e.key === "Enter" &&
+          confirmGate &&
+          gateSatisfied(confirmGate, storeRef, startedAt)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          confirmAdvance();
+          return;
+        }
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
     };
@@ -351,7 +389,7 @@ function TourOverlay({
       document.removeEventListener("click", block, true);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [allow, advanceOn, requestAdvance]);
+  }, [allow, advanceOn, requestAdvance, confirmAdvance, confirmGate, storeRef, startedAt]);
 
   // spotlight: measure the target every frame (handles scroll, portals,
   // dialog animations) and poll the step's gate
@@ -380,7 +418,10 @@ function TourOverlay({
           setRect(null);
           lastKey = "";
         }
-        if (stepDef.gate && gateSatisfied(stepDef.gate, storeRef, startedAt)) requestAdvance();
+        // confirmed (typing) steps only advance via Continue / Enter —
+        // a single keystroke must not jump ahead and lock the input
+        if (stepDef.gate && !stepDef.confirm && gateSatisfied(stepDef.gate, storeRef, startedAt))
+          requestAdvance();
       } else if (rectRef.current) {
         rectRef.current = null;
         setRect(null);
@@ -489,6 +530,18 @@ function TourOverlay({
             {progress}
             <h3 className="text-sm font-semibold">{stepDef.title}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{stepDef.body}</p>
+            {stepDef.kind === "spot" && stepDef.confirm && (
+              <Button
+                size="sm"
+                className="mt-3 w-full"
+                disabled={
+                  !(stepDef.gate && gateSatisfied(stepDef.gate, storeRef, startedAt))
+                }
+                onClick={confirmAdvance}
+              >
+                {stepDef.confirm}
+              </Button>
+            )}
             {controls}
           </div>
         </>
