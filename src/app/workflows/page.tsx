@@ -61,7 +61,7 @@ export default function WorkflowsPage() {
             Chain testing tools into a pipeline, then schedule or trigger it on demand.
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreating(true)}>
+        <Button size="sm" data-tour="new-workflow" onClick={() => setCreating(true)}>
           New workflow
         </Button>
       </div>
@@ -303,7 +303,7 @@ function WorkflowBuilder({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label className="mb-1.5 block">Schedule</Label>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5" data-tour="schedule">
                 {(["manual", "hourly", "daily"] as const).map((s) => (
                   <Button
                     key={s}
@@ -364,7 +364,7 @@ function WorkflowBuilder({
                 Steps ({steps.length})
               </div>
               <Select onValueChange={(v) => addStep(v as ToolId)}>
-                <SelectTrigger className="w-[200px]" size="sm" aria-label="Add a step">
+                <SelectTrigger className="w-[200px]" size="sm" aria-label="Add a step" data-tour="add-step">
                   <SelectValue placeholder="Add a step…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -415,7 +415,7 @@ function WorkflowBuilder({
           <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button size="sm" onClick={save} disabled={!valid}>
+          <Button size="sm" onClick={save} disabled={!valid} data-tour="create-workflow">
             {workflow ? "Save changes" : "Create workflow"}
           </Button>
         </DialogFooter>
@@ -441,7 +441,7 @@ function StepEditor({
 }) {
   const def = TOOL_MAP[step.tool];
   return (
-    <Card className="p-3">
+    <Card className="p-3" data-tour="step-card">
       <div className="flex items-center gap-2">
         <Badge variant="secondary" className="font-normal">
           {index + 1}. {def.name}
