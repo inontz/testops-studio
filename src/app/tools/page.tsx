@@ -34,7 +34,7 @@ export default function ToolsPage() {
             <Tabs.List>
               {(["all", "e2e", "load", "api", "security", "mobile"] as const).map((c) => (
                 <Tabs.Tab key={c} id={c}>
-                  {c === "all" ? "All" : CATEGORY_LABEL[c]}
+                  {c === "all" ? "All" : c.toUpperCase()}
                   <Tabs.Indicator />
                 </Tabs.Tab>
               ))}
@@ -80,12 +80,12 @@ export default function ToolsPage() {
                   {t.license}
                 </Chip>
               </div>
-              <div className="rounded-xl bg-surface-secondary px-2.5 py-1.5 font-mono text-[11px] text-muted">
+              <div className="overflow-x-auto rounded-xl border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap text-muted">
                 {t.install}
               </div>
               <div className="flex gap-2">
                 <a href={t.docs} target="_blank" rel="noreferrer">
-                  <Button size="sm" variant="secondary">
+                  <Button size="sm" variant="outline">
                     Docs
                   </Button>
                 </a>

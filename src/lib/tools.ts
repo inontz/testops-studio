@@ -106,7 +106,7 @@ export const TOOLS: ToolDef[] = [
     tagline: "Dynamic application security scanner with spider + active scan",
     license: "Apache-2.0",
     docs: "https://www.zaproxy.org",
-    install: "docker run -d -p 8080 ghcr.io/zaproxy/zaproxy:stable",
+    install: "docker pull ghcr.io/zaproxy/zaproxy:stable",
     accent: "danger",
     fields: [
       { key: "url", label: "Target URL", placeholder: "https://app.example.com", defaultValue: "https://app.example.com" },
