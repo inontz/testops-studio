@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store";
@@ -18,6 +18,15 @@ export const metadata: Metadata = {
   title: "TestOps Studio",
   description:
     "Open-source testing platform — build workflows, schedule task jobs for web, app and API testing tools.",
+};
+
+// lock the viewport at 100% so the layout always fits the screen — no pinch zoom,
+// and the sticky navbar never scrolls away on mobile
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
 };
 
 const themeInit = `try{(function(){var s=localStorage.theme;if(!s)s=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.classList.toggle("dark",s==="dark");document.documentElement.dataset.theme=s;})()}catch(e){}`;
