@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, Chip } from "@heroui/react";
+import { Moon, Sun } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useStore, relativeTime } from "@/lib/store";
 
 const NAV = [
@@ -13,25 +15,17 @@ const NAV = [
   { href: "/tools", label: "Tool catalog" },
 ];
 
-const STATUS_CHIP: Record<
-  string,
-  { color: "default" | "accent" | "success" | "danger"; label: string }
-> = {
-  queued: { color: "default", label: "Queued" },
-  pending: { color: "default", label: "Pending" },
-  running: { color: "accent", label: "Running" },
-  success: { color: "success", label: "Passed" },
-  failed: { color: "danger", label: "Failed" },
-  pending_step: { color: "default", label: "Pending" },
+const STATUS: Record<string, { variant: "default" | "secondary" | "destructive" | "outline"; label: string }> = {
+  queued: { variant: "outline", label: "Queued" },
+  pending: { variant: "outline", label: "Pending" },
+  running: { variant: "default", label: "Running" },
+  success: { variant: "secondary", label: "Passed" },
+  failed: { variant: "destructive", label: "Failed" },
 };
 
 export function StatusBadge({ status }: { status: string }) {
-  const v = STATUS_CHIP[status] ?? STATUS_CHIP.pending;
-  return (
-    <Chip color={v.color} variant="soft" size="sm">
-      {v.label}
-    </Chip>
-  );
+  const v = STATUS[status] ?? STATUS.pending;
+  return <Badge variant={v.variant}>{v.label}</Badge>;
 }
 
 function ThemeToggle() {
@@ -54,8 +48,8 @@ function ThemeToggle() {
   };
   if (!mounted) return null;
   return (
-    <Button variant="outline" size="sm" onPress={flip} aria-label="Toggle theme">
-      {dark ? "☀" : "☾"}
+    <Button variant="ghost" size="icon" onClick={flip} aria-label="Toggle theme">
+      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </Button>
   );
 }
@@ -68,7 +62,7 @@ function LatestRunBadge() {
   const latest = state.runs[0];
   if (!latest) return null;
   return (
-    <div className="flex items-center gap-2 text-xs text-muted">
+    <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
       Latest: <b className="font-medium text-foreground">{latest.workflowName}</b>
       <StatusBadge status={latest.status} />
       <span>{relativeTime(latest.startedAt)}</span>
@@ -80,15 +74,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex max-w-7xl">
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface p-4 md:flex">
+      <div className="mx-auto flex w-full max-w-7xl">
+        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r p-4 md:flex">
           <Link href="/" className="mb-6 flex items-center gap-2 px-2">
-            <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-sm font-bold text-accent-soft-foreground">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
               T
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="text-sm leading-4 font-semibold">TestOps Studio</div>
-              <div className="text-[11px] text-muted">testing workflow platform</div>
+              <div className="text-[11px] text-muted-foreground">testing workflow platform</div>
             </div>
           </Link>
           <nav className="flex flex-col gap-1">
@@ -99,10 +93,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={n.href}
                   href={n.href}
                   className={
-                    "rounded-xl px-3 py-2 text-sm transition-colors " +
+                    "rounded-md px-3 py-2 text-sm transition-colors " +
                     (active
-                      ? "bg-accent-soft font-medium text-accent-soft-foreground"
-                      : "text-muted hover:bg-surface-secondary hover:text-foreground")
+                      ? "bg-primary/10 font-medium text-primary"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground")
                   }
                 >
                   {n.label}
@@ -110,25 +104,25 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <div className="mt-auto rounded-2xl bg-surface-secondary p-3">
+          <div className="mt-auto rounded-lg border bg-card p-3">
             <div className="text-xs font-medium">Open source stack</div>
             <div className="mt-2 flex flex-wrap gap-1">
-              <Chip size="sm" variant="soft" color="accent">E2E · Load</Chip>
-              <Chip size="sm" variant="soft" color="success">API</Chip>
-              <Chip size="sm" variant="soft" color="danger">Sec</Chip>
-              <Chip size="sm" variant="soft" color="warning">Mobile</Chip>
+              <Badge variant="outline">E2E · Load</Badge>
+              <Badge variant="outline">API</Badge>
+              <Badge variant="outline">Sec</Badge>
+              <Badge variant="outline">Mobile</Badge>
             </div>
           </div>
         </aside>
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-10 flex items-center gap-4 border-b border-border bg-background/80 px-6 py-3 backdrop-blur">
-            <div className="font-semibold md:hidden">TestOps Studio</div>
+          <header className="sticky top-0 z-10 flex items-center gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur sm:px-6">
+            <span className="font-semibold md:hidden">TestOps Studio</span>
             <div className="flex-1" />
             <LatestRunBadge />
             <ThemeToggle />
           </header>
-          <main className="p-6">{children}</main>
+          <main className="min-w-0 p-4 sm:p-6">{children}</main>
           <MobileNav pathname={pathname} />
         </div>
       </div>
@@ -138,27 +132,25 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function MobileNav({ pathname }: { pathname: string }) {
   return (
-    <div className="sticky bottom-0 border-t border-border bg-background p-3 md:hidden">
-      <div className="overflow-x-auto">
-        <div className="flex gap-1">
-          {NAV.map((n) => {
-            const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                className={
-                  "rounded-full px-3 py-1.5 text-xs whitespace-nowrap " +
-                  (active
-                    ? "bg-accent-soft font-medium text-accent-soft-foreground"
-                    : "text-muted")
-                }
-              >
-                {n.label}
-              </Link>
-            );
-          })}
-        </div>
+    <div className="sticky bottom-0 border-t bg-background p-3 md:hidden">
+      <div className="flex gap-1 overflow-x-auto">
+        {NAV.map((n) => {
+          const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
+          return (
+            <Link
+              key={n.href}
+              href={n.href}
+              className={
+                "rounded-full px-3 py-1.5 text-xs whitespace-nowrap " +
+                (active
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-muted-foreground")
+              }
+            >
+              {n.label}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

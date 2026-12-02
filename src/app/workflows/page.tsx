@@ -1,20 +1,47 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
   Card,
-  Chip,
-  Input,
-  Label,
-  ListBox,
-  Modal,
-  ScrollShadow,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
   Select,
-  Separator,
-  Switch,
-  TextField,
-} from "@heroui/react";
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/shell";
 import { defaultArgs, TOOLS, TOOL_MAP } from "@/lib/tools";
 import { nextRunIn, relativeTime, useStore } from "@/lib/store";
@@ -28,23 +55,23 @@ export default function WorkflowsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">Workflows</h1>
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted-foreground">
             Chain testing tools into a pipeline, then schedule or trigger it on demand.
           </p>
         </div>
-        <Button size="sm" onPress={() => setCreating(true)}>
+        <Button size="sm" onClick={() => setCreating(true)}>
           New workflow
         </Button>
       </div>
 
       {state.workflows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-12 text-center text-sm text-muted">
+        <div className="rounded-lg border border-dashed p-12 text-center text-sm text-muted-foreground">
           No workflows yet — create one to get started.
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {state.workflows.map((w) => (
             <WorkflowCard
               key={w.id}
@@ -102,53 +129,46 @@ function WorkflowCard({
   const countdown = mounted ? nextRunIn(wf, scheduleTick) : null;
 
   return (
-    <Card>
-      <Card.Header>
+    <Card className="min-w-0">
+      <CardHeader>
         <div className="flex w-full items-start justify-between gap-2">
-          <div>
-            <Card.Title>
-              <span className="flex items-center gap-2">
-                {wf.name}
-                {!wf.enabled && (
-                  <Chip size="sm" variant="soft" color="default">
-                    paused
-                  </Chip>
-                )}
-              </span>
-            </Card.Title>
-            <Card.Description>
+          <div className="min-w-0">
+            <CardTitle className="flex items-center gap-2">
+              <span className="truncate">{wf.name}</span>
+              {!wf.enabled && <Badge variant="outline">paused</Badge>}
+            </CardTitle>
+            <CardDescription className="truncate">
               {wf.target} · {wf.steps.length} step{wf.steps.length === 1 ? "" : "s"}
-            </Card.Description>
+            </CardDescription>
           </div>
           <Switch
-            isSelected={wf.enabled}
-            onChange={onToggle}
+            checked={wf.enabled}
+            onCheckedChange={onToggle}
             aria-label="Enable workflow"
-            size="sm"
           />
         </div>
-      </Card.Header>
-      <Card.Content className="space-y-3">
+      </CardHeader>
+      <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-1.5">
           {wf.steps.map((s) => (
-            <Chip key={s.id} size="sm" variant="soft" color="default">
+            <Badge key={s.id} variant="secondary" className="font-normal">
               {TOOL_MAP[s.tool]?.name ?? s.tool}
-            </Chip>
+            </Badge>
           ))}
         </div>
         {wf.tags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {wf.tags.map((t) => (
-              <Chip key={t} size="sm" variant="tertiary" color="default">
+              <Badge key={t} variant="outline">
                 #{t}
-              </Chip>
+              </Badge>
             ))}
           </div>
         )}
-        <div className="flex items-center gap-2 text-xs text-muted">
-          <Chip size="sm" variant="soft" color="accent">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant="outline" className="font-normal">
             {wf.schedule === "manual" ? "manual" : `${wf.schedule} · ${countdown ?? ""}`}
-          </Chip>
+          </Badge>
           {lastRun && (
             <>
               last {relativeTime(lastRun.startedAt)}
@@ -156,48 +176,39 @@ function WorkflowCard({
             </>
           )}
         </div>
-      </Card.Content>
-      <Card.Footer className="flex gap-2">
-        <Button size="sm" onPress={onRun} isDisabled={wf.steps.length === 0}>
+      </CardContent>
+      <CardFooter className="gap-2">
+        <Button size="sm" onClick={onRun} disabled={wf.steps.length === 0}>
           Run now
         </Button>
-        <Button size="sm" variant="secondary" onPress={onEdit}>
+        <Button size="sm" variant="secondary" onClick={onEdit}>
           Edit
         </Button>
         <div className="flex-1" />
-        <Button size="sm" variant="ghost" onPress={() => setConfirmOpen(true)}>
+        <Button size="sm" variant="ghost" onClick={() => setConfirmOpen(true)}>
           Delete
         </Button>
-      </Card.Footer>
+      </CardFooter>
 
-      <Modal.Backdrop isOpen={confirmOpen} onOpenChange={setConfirmOpen} isDismissable>
-        <Modal.Container>
-          <Modal.Dialog className="sm:max-w-[380px]">
-            <Modal.CloseTrigger />
-            <Modal.Header>
-              <Modal.Heading>{`Delete “${wf.name}”?`}</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body>
-              <p className="text-sm text-muted">
-                This removes the workflow. Existing job runs stay in history.
-              </p>
-            </Modal.Body>
-            <Modal.Footer>
-              <Button size="sm" variant="tertiary" slot="close">
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="danger"
-                slot="close"
-                onPress={() => onDelete()}
-              >
-                Delete workflow
-              </Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{`Delete “${wf.name}”?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the workflow. Existing job runs stay in history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => onDelete()}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              Delete workflow
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
@@ -255,164 +266,161 @@ function WorkflowBuilder({
   };
 
   return (
-    <Modal.Backdrop
-      isOpen={open}
+    <Dialog
+      open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      isDismissable
     >
-      <Modal.Container>
-        <Modal.Dialog className="sm:max-w-[640px]">
-          <Modal.CloseTrigger />
-          <Modal.Header>
-            <Modal.Heading>{workflow ? "Edit workflow" : "New workflow"}</Modal.Heading>
-          </Modal.Header>
-          <Modal.Body>
-            <div className="space-y-4">
-              <TextField value={name} onChange={setName} name="name">
-                <Label>Workflow name</Label>
-                <Input placeholder="e.g. Checkout smoke test" />
-              </TextField>
-              <TextField value={target} onChange={setTarget} name="target">
-                <Label>Target</Label>
-                <Input placeholder="https://app.example.com" />
-              </TextField>
+      <DialogContent className="sm:max-w-[660px]">
+        <DialogHeader>
+          <DialogTitle>{workflow ? "Edit workflow" : "New workflow"}</DialogTitle>
+          <DialogDescription>
+            Chain tools into steps — each step runs in order and supports its own arguments.
+          </DialogDescription>
+        </DialogHeader>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label className="mb-1 block">Schedule</Label>
-                  <div className="flex gap-1.5">
-                    {(["manual", "hourly", "daily"] as const).map((s) => (
-                      <Button
-                        key={s}
-                        size="sm"
-                        variant={schedule === s ? "primary" : "outline"}
-                        onPress={() => setSchedule(s)}
-                      >
-                        {s === "daily" ? "Daily 03:00" : s[0].toUpperCase() + s.slice(1)}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <Label className="mb-1 block">Tags</Label>
-                  <div className="flex gap-1.5">
-                    <Input
-                      aria-label="Add tag"
-                      placeholder="staging, smoke…"
-                      value={tagDraft}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTagDraft(e.currentTarget.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addTag();
-                        }
-                      }}
-                    />
-                    <Button size="sm" variant="secondary" onPress={addTag}>
-                      +
-                    </Button>
-                  </div>
-                  {tags.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {tags.map((t) => (
-                        <span key={t} className="inline-flex items-center">
-                          <Chip size="sm" variant="soft" color="default">
-                            #{t}
-                          </Chip>
-                          <button
-                            type="button"
-                            onClick={() => removeTag(t)}
-                            aria-label={`Remove tag ${t}`}
-                            className="text-muted -ml-1.5 cursor-pointer text-sm hover:text-foreground"
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+        <div className="space-y-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="wf-name">Workflow name</Label>
+            <Input
+              id="wf-name"
+              placeholder="e.g. Checkout smoke test"
+              value={name}
+              onChange={(e) => setName(e.currentTarget.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="wf-target">Target</Label>
+            <Input
+              id="wf-target"
+              placeholder="https://app.example.com"
+              value={target}
+              onChange={(e) => setTarget(e.currentTarget.value)}
+            />
+          </div>
 
-              <Separator />
-
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="text-muted text-xs font-semibold tracking-wide uppercase">
-                    Steps ({steps.length})
-                  </div>
-                  <Select
-                    aria-label="Add a step"
-                    className="w-56"
-                    placeholder="Add a step…"
-                    onSelectionChange={(key) => {
-                      if (key != null) addStep(key as ToolId);
-                    }}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="mb-1.5 block">Schedule</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {(["manual", "hourly", "daily"] as const).map((s) => (
+                  <Button
+                    key={s}
+                    type="button"
+                    size="sm"
+                    variant={schedule === s ? "default" : "outline"}
+                    onClick={() => setSchedule(s)}
                   >
-                    <Select.Trigger>
-                      <Select.Value />
-                      <Select.Indicator />
-                    </Select.Trigger>
-                    <Select.Popover>
-                      <ListBox>
-                        {TOOLS.map((t) => (
-                          <ListBox.Item key={t.id} id={t.id} textValue={t.name}>
-                            {t.name}
-                            <ListBox.ItemIndicator />
-                          </ListBox.Item>
-                        ))}
-                      </ListBox>
-                    </Select.Popover>
-                  </Select>
-                </div>
-
-                {steps.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-border p-6 text-center text-xs text-muted">
-                    No steps yet — add a tool above. Steps run in the order listed.
-                  </div>
-                ) : (
-                  <ScrollShadow className="max-h-[320px]">
-                    <div className="space-y-2">
-                      {steps.map((s, i) => (
-                        <StepEditor
-                          key={s.id}
-                          index={i}
-                          total={steps.length}
-                          step={s}
-                          onChange={(next) =>
-                            setSteps((all) => all.map((x) => (x.id === s.id ? next : x)))
-                          }
-                          onRemove={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
-                          onMove={(dir) =>
-                            setSteps((all) => {
-                              const j = i + dir;
-                              if (j < 0 || j >= all.length) return all;
-                              const copy = [...all];
-                              [copy[i], copy[j]] = [copy[j], copy[i]];
-                              return copy;
-                            })
-                          }
-                        />
-                      ))}
-                    </div>
-                  </ScrollShadow>
-                )}
+                    {s === "daily" ? "Daily 03:00" : s[0].toUpperCase() + s.slice(1)}
+                  </Button>
+                ))}
               </div>
             </div>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="tertiary" size="sm" slot="close">
-              Cancel
-            </Button>
-            <Button size="sm" onPress={save} isDisabled={!valid}>
-              {workflow ? "Save changes" : "Create workflow"}
-            </Button>
-          </Modal.Footer>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+            <div>
+              <Label htmlFor="wf-tag" className="mb-1.5 block">Tags</Label>
+              <div className="flex gap-1.5">
+                <Input
+                  id="wf-tag"
+                  placeholder="staging, smoke…"
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addTag();
+                    }
+                  }}
+                />
+                <Button type="button" size="icon" variant="secondary" aria-label="Add tag" onClick={addTag}>
+                  <Plus className="size-4" />
+                </Button>
+              </div>
+              {tags.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {tags.map((t) => (
+                    <span key={t} className="inline-flex items-center gap-0.5">
+                      <Badge variant="outline">#{t}</Badge>
+                      <button
+                        type="button"
+                        onClick={() => removeTag(t)}
+                        aria-label={`Remove tag ${t}`}
+                        className="cursor-pointer text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <Separator />
+
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Steps ({steps.length})
+              </div>
+              <Select onValueChange={(v) => addStep(v as ToolId)}>
+                <SelectTrigger className="w-[200px]" size="sm" aria-label="Add a step">
+                  <SelectValue placeholder="Add a step…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TOOLS.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {steps.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
+                No steps yet — add a tool above. Steps run in the order listed.
+              </div>
+            ) : (
+              <ScrollArea className="max-h-[320px] pr-2">
+                <div className="space-y-2">
+                  {steps.map((s, i) => (
+                    <StepEditor
+                      key={s.id}
+                      index={i}
+                      total={steps.length}
+                      step={s}
+                      onChange={(next) =>
+                        setSteps((all) => all.map((x) => (x.id === s.id ? next : x)))
+                      }
+                      onRemove={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
+                      onMove={(dir) =>
+                        setSteps((all) => {
+                          const j = i + dir;
+                          if (j < 0 || j >= all.length) return all;
+                          const copy = [...all];
+                          [copy[i], copy[j]] = [copy[j], copy[i]];
+                          return copy;
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </ScrollArea>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" onClick={save} disabled={!valid}>
+            {workflow ? "Save changes" : "Create workflow"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -435,47 +443,49 @@ function StepEditor({
   return (
     <Card className="p-3">
       <div className="flex items-center gap-2">
-        <Chip size="sm" variant="soft" color="accent">
+        <Badge variant="secondary" className="font-normal">
           {index + 1}. {def.name}
-        </Chip>
-        <Chip size="sm" variant="tertiary" color="default">
+        </Badge>
+        <Badge variant="outline" className="font-normal">
           {def.category}
-        </Chip>
+        </Badge>
         <div className="flex-1" />
         <Button
-          size="sm"
+          size="icon"
           variant="ghost"
-          onPress={() => onMove(-1)}
-          isDisabled={index === 0}
+          className="size-6"
+          onClick={() => onMove(-1)}
+          disabled={index === 0}
           aria-label="Move up"
         >
-          ↑
+          <ArrowUp className="size-3.5" />
         </Button>
         <Button
-          size="sm"
+          size="icon"
           variant="ghost"
-          onPress={() => onMove(1)}
-          isDisabled={index === total - 1}
+          className="size-6"
+          onClick={() => onMove(1)}
+          disabled={index === total - 1}
           aria-label="Move down"
         >
-          ↓
+          <ArrowDown className="size-3.5" />
         </Button>
-        <Button size="sm" variant="ghost" onPress={onRemove} aria-label="Remove step">
-          ✕
+        <Button size="icon" variant="ghost" className="size-6" onClick={onRemove} aria-label="Remove step">
+          <X className="size-3.5" />
         </Button>
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {def.fields.map((f) => (
-          <TextField
-            key={f.key}
-            value={step.args[f.key] ?? ""}
-            onChange={(v) =>
-              onChange({ ...step, args: { ...step.args, [f.key]: String(v) } })
-            }
-          >
-            <Label>{f.label}</Label>
-            <Input />
-          </TextField>
+          <div key={f.key} className="grid gap-1">
+            <Label className="text-xs">{f.label}</Label>
+            <Input
+              className="h-8 text-xs"
+              value={step.args[f.key] ?? ""}
+              onChange={(e) =>
+                onChange({ ...step, args: { ...step.args, [f.key]: e.currentTarget.value } })
+              }
+            />
+          </div>
         ))}
       </div>
     </Card>

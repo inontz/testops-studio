@@ -1,17 +1,32 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 import {
   Accordion,
-  Button,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
-  Chip,
-  Modal,
-  ProgressBar,
-  ScrollShadow,
-  Spinner,
-  Tabs,
-} from "@heroui/react";
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/shell";
 import { relativeTime, useStore } from "@/lib/store";
 import { TOOL_MAP } from "@/lib/tools";
@@ -47,83 +62,63 @@ export default function RunsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">Job runs</h1>
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted-foreground">
             Task job history across all workflows — open one to inspect step results.
           </p>
         </div>
-        <Tabs
-          selectedKey={filter}
-          onSelectionChange={(k) => setFilter((k ?? "all") as Filter)}
-          aria-label="Filter runs"
-        >
-          <Tabs.ListContainer>
-            <Tabs.List>
-              <Tabs.Tab id="all">
-                All ({counts.all})
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab id="running">
-                Running ({counts.running})
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab id="success">
-                Passed ({counts.success})
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab id="failed">
-                Failed ({counts.failed})
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            </Tabs.List>
-          </Tabs.ListContainer>
+        <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+          <TabsList className="max-w-full flex-wrap">
+            <TabsTrigger value="all">All ({counts.all})</TabsTrigger>
+            <TabsTrigger value="running">Running ({counts.running})</TabsTrigger>
+            <TabsTrigger value="success">Passed ({counts.success})</TabsTrigger>
+            <TabsTrigger value="failed">Failed ({counts.failed})</TabsTrigger>
+          </TabsList>
         </Tabs>
       </div>
 
-      <Card>
-        <Card.Content>
+      <Card className="min-w-0">
+        <CardContent>
           {rows.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted">No runs match this filter.</p>
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              No runs match this filter.
+            </p>
           ) : (
-            <ScrollShadow className="max-h-[640px]">
-              <div className="divide-y divide-border">
+            <ScrollArea className="-mx-2 max-h-[640px]">
+              <div className="divide-y">
                 {rows.map((r) => (
                   <button
                     key={r.id}
                     onClick={() => setOpenRunId(r.id)}
-                    className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition-colors hover:bg-surface-secondary"
+                    className="flex w-full items-center gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-muted"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">
-                        {r.workflowName}
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        <span className="truncate">{r.workflowName}</span>
                         {r.status === "running" && (
-                          <span className="ml-2 inline-flex items-center align-middle">
-                            <Spinner size="sm" />
-                          </span>
+                          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                         )}
                       </div>
-                      <div className="truncate text-xs text-muted">
+                      <div className="truncate text-xs text-muted-foreground">
                         {r.target} · {new Date(r.startedAt).toLocaleString()} (
-                        {relativeTime(r.startedAt)}) ·{" "}
-                        {r.trigger === "manual" ? "manual" : "scheduled"} · {r.steps.length} steps
+                        {relativeTime(r.startedAt)}) · {r.trigger === "manual" ? "manual" : "scheduled"}{" "}
+                        · {r.steps.length} steps
                       </div>
                     </div>
                     {r.durationMs > 0 && (
-                      <span className="hidden text-xs tabular-nums text-muted sm:block">
+                      <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:block">
                         {(r.durationMs / 1000).toFixed(1)}s
                       </span>
                     )}
                     <StatusBadge status={r.status} />
-                    <Chip size="sm" variant="tertiary" color="default">
-                      view
-                    </Chip>
+                    <Badge variant="outline">view</Badge>
                   </button>
                 ))}
               </div>
-            </ScrollShadow>
+            </ScrollArea>
           )}
-        </Card.Content>
+        </CardContent>
       </Card>
 
       {openRun && <RunDetail run={openRun} onClose={() => setOpenRunId(null)} />}
@@ -138,112 +133,100 @@ function RunDetail({ run, onClose }: { run: Run; onClose: () => void }) {
   const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : 0;
 
   return (
-    <Modal.Backdrop isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
-      <Modal.Container>
-        <Modal.Dialog className="sm:max-w-[680px]">
-          <Modal.CloseTrigger />
-          <Modal.Header>
-            <div>
-              <Modal.Heading>{run.workflowName}</Modal.Heading>
-              <p className="text-xs text-muted">
-                {run.target} · {new Date(run.startedAt).toLocaleString()} ·{" "}
-                {run.trigger === "manual" ? "manual run" : "scheduled run"}
-              </p>
-            </div>
-          </Modal.Header>
-          <Modal.Body>
-            <div className="space-y-4">
-              <Card className="p-3">
-                <ProgressBar
-                  aria-label="Pipeline progress"
-                  value={pct}
-                  maxValue={100}
-                  className="w-full"
-                >
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="font-medium">Pipeline progress</span>
-                    <ProgressBar.Output className="text-muted tabular-nums" />
-                  </div>
-                  <ProgressBar.Track>
-                    <ProgressBar.Fill />
-                  </ProgressBar.Track>
-                </ProgressBar>
-                <div className="mt-1 text-right text-xs text-muted">
-                  {doneCount}/{steps.length} steps passed
-                </div>
-              </Card>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-[680px]">
+        <DialogHeader>
+          <DialogTitle>{run.workflowName}</DialogTitle>
+          <DialogDescription>
+            {run.target} · {new Date(run.startedAt).toLocaleString()} ·{" "}
+            {run.trigger === "manual" ? "manual run" : "scheduled run"}
+          </DialogDescription>
+        </DialogHeader>
 
-              <Accordion>
-                {steps.map((s, i) => {
-                  const activeIdx = steps.findIndex(
-                    (x) => x.status !== "success" && x.status !== "failed",
-                  );
-                  const summary =
-                    s.status === "pending" && activeIdx >= 0 && i === activeIdx
-                      ? "working…"
-                      : s.status === "pending"
-                        ? "waiting"
-                        : s.summary;
-                  return (
-                    <Accordion.Item key={s.stepId} id={s.stepId}>
-                      <Accordion.Heading>
-                        <Accordion.Trigger>
-                          <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                            <span className="text-sm font-medium">
-                              {TOOL_MAP[s.tool]?.name ?? s.tool}
-                            </span>
-                            <span className="truncate text-xs text-muted">{summary}</span>
-                            {s.status === "running" && <Spinner size="sm" />}
-                            {s.durationMs > 0 && (
-                              <span className="ml-auto text-xs tabular-nums text-muted">
-                                {(s.durationMs / 1000).toFixed(1)}s
-                              </span>
-                            )}
-                          </span>
-                          <StatusBadge status={s.status} />
-                          <Accordion.Indicator />
-                        </Accordion.Trigger>
-                      </Accordion.Heading>
-                      <Accordion.Panel>
-                        <Accordion.Body>
-                          {s.log.length > 0 ? (
-                            <pre className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-relaxed text-muted">
-                              {s.log.join("\n")}
-                            </pre>
-                          ) : (
-                            <p className="text-xs text-muted">No output yet.</p>
-                          )}
-                        </Accordion.Body>
-                      </Accordion.Panel>
-                    </Accordion.Item>
-                  );
-                })}
-              </Accordion>
-            </div>
-          </Modal.Body>
-          <Modal.Footer>
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="py-3">
+              <div className="flex items-center justify-between text-sm">
+                <CardTitle className="text-sm">Pipeline progress</CardTitle>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {doneCount}/{steps.length} steps
+                </span>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Progress value={pct} />
+            </CardContent>
+          </Card>
+
+          <Accordion type="multiple">
+            {steps.map((s, i) => {
+              const activeIdx = steps.findIndex(
+                (x) => x.status !== "success" && x.status !== "failed",
+              );
+              const summary =
+                s.status === "pending" && activeIdx >= 0 && i === activeIdx
+                  ? "working…"
+                  : s.status === "pending"
+                    ? "waiting"
+                    : s.summary || "";
+              return (
+                <AccordionItem key={s.stepId} value={s.stepId}>
+                  <AccordionTrigger className="hover:no-underline [&>svg]:shrink-0">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pr-2 text-left">
+                      <span className="shrink-0 text-sm font-medium">
+                        {TOOL_MAP[s.tool]?.name ?? s.tool}
+                      </span>
+                      <span className="min-w-0 truncate text-muted-foreground text-xs">{summary}</span>
+                      {s.status === "running" && (
+                        <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                      )}
+                      {s.durationMs > 0 && (
+                        <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+                          {(s.durationMs / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                      <StatusBadge status={s.status} />
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    {s.log.length > 0 ? (
+                      <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed text-muted-foreground">
+                        {s.log.join("\n")}
+                      </pre>
+                    ) : (
+                      <p className="text-muted-foreground text-xs">No output yet.</p>
+                    )}
+                  </AccordionContent>
+                </AccordionItem>
+              );
+            })}
+          </Accordion>
+        </div>
+
+        <DialogFooter className="flex items-center gap-2 sm:justify-between">
+          <div className="flex items-center gap-2">
             <StatusBadge status={run.status} />
             {run.durationMs > 0 && (
-              <span className="text-xs tabular-nums text-muted">
+              <span className="text-xs tabular-nums text-muted-foreground">
                 total {(run.durationMs / 1000).toFixed(1)}s
               </span>
             )}
-            <div className="flex-1" />
-            <Button variant="tertiary" size="sm" slot="close">
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={onClose}>
               Close
             </Button>
             <Button
               variant="secondary"
               size="sm"
-              slot="close"
-              onPress={() => runNow(run.workflowId)}
-              isDisabled={!state.workflows.some((w) => w.id === run.workflowId)}
+              onClick={() => runNow(run.workflowId)}
+              disabled={!state.workflows.some((w) => w.id === run.workflowId)}
             >
               Run again
             </Button>
-          </Modal.Footer>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

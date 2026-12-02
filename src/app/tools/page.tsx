@@ -1,8 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Button, Card, Chip, Switch, Tabs } from "@heroui/react";
-import { CATEGORY_LABEL, TOOLS } from "@/lib/tools";
+import { ExternalLink } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TOOLS } from "@/lib/tools";
 import { useStore } from "@/lib/store";
 
 type CatFilter = "all" | "e2e" | "load" | "api" | "security" | "mobile";
@@ -17,80 +28,67 @@ export default function ToolsPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">Tool catalog</h1>
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted-foreground">
             Open-source testing tools available as workflow steps — enable what your pipelines use.
           </p>
         </div>
-        <Tabs
-          selectedKey={cat}
-          onSelectionChange={(k) => setCat((k ?? "all") as CatFilter)}
-          aria-label="Filter tools by category"
-        >
-          <Tabs.ListContainer>
-            <Tabs.List>
-              {(["all", "e2e", "load", "api", "security", "mobile"] as const).map((c) => (
-                <Tabs.Tab key={c} id={c}>
-                  {c === "all" ? "All" : c.toUpperCase()}
-                  <Tabs.Indicator />
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-          </Tabs.ListContainer>
+        <Tabs value={cat} onValueChange={(v) => setCat(v as CatFilter)}>
+          <TabsList className="max-w-full flex-wrap">
+            {(["all", "e2e", "load", "api", "security", "mobile"] as const).map((c) => (
+              <TabsTrigger key={c} value={c}>
+                {c === "all" ? "All" : c.toUpperCase()}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         </Tabs>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {visible.map((t) => (
-          <Card key={t.id}>
-            <Card.Header>
+          <Card key={t.id} className="min-w-0">
+            <CardHeader>
               <div className="flex w-full items-start justify-between gap-2">
-                <div>
-                  <Card.Title>
-                    <span className="flex items-center gap-2">
-                      {t.name}
-                      <Chip
-                        size="sm"
-                        variant="soft"
-                        color={state.toolEnabled[t.id] ? "success" : "default"}
-                      >
-                        {state.toolEnabled[t.id] ? "active" : "off"}
-                      </Chip>
-                    </span>
-                  </Card.Title>
-                  <Card.Description>{t.tagline}</Card.Description>
+                <div className="min-w-0">
+                  <CardTitle className="flex items-center gap-2">
+                    <span className="truncate">{t.name}</span>
+                    <Badge variant={state.toolEnabled[t.id] ? "secondary" : "outline"}>
+                      {state.toolEnabled[t.id] ? "active" : "off"}
+                    </Badge>
+                  </CardTitle>
+                  <CardDescription className="mt-1 text-pretty">{t.tagline}</CardDescription>
                 </div>
                 <Switch
-                  isSelected={state.toolEnabled[t.id]}
-                  onChange={(on) => toggleTool(t.id, on)}
+                  checked={state.toolEnabled[t.id]}
+                  onCheckedChange={(on) => toggleTool(t.id, on)}
                   aria-label={`Toggle ${t.name}`}
-                  size="sm"
                 />
               </div>
-            </Card.Header>
-            <Card.Content className="space-y-3">
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                <Chip size="sm" variant="soft" color="accent">
-                  {CATEGORY_LABEL[t.category]}
-                </Chip>
-                <Chip size="sm" variant="tertiary" color="default">
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <Badge variant="outline" className="font-normal">
+                  {t.category}
+                </Badge>
+                <Badge variant="outline" className="font-normal">
                   {t.license}
-                </Chip>
+                </Badge>
               </div>
-              <div className="overflow-x-auto rounded-xl border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap text-muted">
+              <div className="overflow-x-auto rounded-lg border bg-background px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
                 {t.install}
               </div>
               <div className="flex gap-2">
                 <a href={t.docs} target="_blank" rel="noreferrer">
                   <Button size="sm" variant="outline">
                     Docs
+                    <ExternalLink className="size-3.5" />
                   </Button>
                 </a>
               </div>
-            </Card.Content>
+            </CardContent>
           </Card>
         ))}
       </div>
