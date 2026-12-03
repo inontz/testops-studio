@@ -46,7 +46,9 @@ export default function DashboardPage() {
           </p>
         </div>
         <Link href="/workflows">
-          <Button size="sm">New workflow</Button>
+          <Button size="sm" data-tour="new-workflow-cta">
+            New workflow
+          </Button>
         </Link>
       </div>
 

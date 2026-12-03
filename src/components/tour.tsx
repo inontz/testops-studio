@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import { RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
@@ -32,6 +33,8 @@ type SpotStep = {
   kind: "spot";
   /** selector of the element to highlight (first visible match wins) */
   target: string;
+  /** route the target lives on — used to recover when the user is elsewhere */
+  page?: string;
   /** extra selectors the user may still click while locked (e.g. hamburger) */
   allow?: string;
   /** clicking anything matching this advances to the next step */
@@ -75,14 +78,16 @@ const STEPS: TourStep[] = [
   {
     kind: "spot",
     target: 'a[data-tour="nav-workflows"], button[data-tour="nav-toggle"]',
-    allow: 'a[data-tour="nav-workflows"], button[data-tour="nav-toggle"]',
-    advanceOn: 'a[data-tour="nav-workflows"]',
+    allow:
+      'a[data-tour="nav-workflows"], button[data-tour="nav-toggle"], button[data-tour="new-workflow-cta"]',
+    advanceOn: 'a[data-tour="nav-workflows"], button[data-tour="new-workflow-cta"]',
     title: "Open the Workflows page",
     body: 'Click "Workflows" in the top navbar. On a small screen, tap the ☰ menu first, then "Workflows".',
   },
   {
     kind: "spot",
     target: 'button[data-tour="new-workflow"]',
+    page: "/workflows",
     allow: 'button[data-tour="new-workflow"]',
     advanceOn: 'button[data-tour="new-workflow"]',
     gate: "dialog-open",
@@ -92,6 +97,7 @@ const STEPS: TourStep[] = [
   {
     kind: "spot",
     target: "#wf-name",
+    page: "/workflows",
     allow: "#wf-name",
     gate: "name",
     confirm: "Continue",
@@ -101,6 +107,7 @@ const STEPS: TourStep[] = [
   {
     kind: "spot",
     target: "#wf-target",
+    page: "/workflows",
     allow: "#wf-target",
     gate: "target",
     confirm: "Continue",
@@ -110,6 +117,7 @@ const STEPS: TourStep[] = [
   {
     kind: "spot",
     target: '[data-tour="schedule"]',
+    page: "/workflows",
     allow: '[data-tour="schedule"] button',
     advanceOn: '[data-tour="schedule"] button',
     title: "Pick a schedule",
@@ -118,6 +126,7 @@ const STEPS: TourStep[] = [
   {
     kind: "spot",
     target: '[data-tour="add-step"]',
+    page: "/workflows",
     allow: '[data-tour="add-step"], [data-slot="select-item"]',
     advanceOn: '[data-slot="select-item"]',
     gate: "step-added",
@@ -128,6 +137,7 @@ const STEPS: TourStep[] = [
   {
     kind: "spot",
     target: 'button[data-tour="create-workflow"]',
+    page: "/workflows",
     allow: 'button[data-tour="create-workflow"]',
     advanceOn: 'button[data-tour="create-workflow"]',
     gate: "created",
@@ -281,6 +291,8 @@ function TourOverlay({
   const store = useStore();
   const storeRef = useRef(store);
   storeRef.current = store;
+  const router = useRouter();
+  const pathname = usePathname();
 
   const stepDef = STEPS[step];
   const isLast = step === STEPS.length - 1;
@@ -290,6 +302,14 @@ function TourOverlay({
   const advancedRef = useRef(-1);
   const timerRef = useRef<number | null>(null);
   const scrolledRef = useRef("");
+  // when the step's target isn't rendered (wrong page, dialog closed, browser
+  // back-navigation…) the tooltip would vanish while the click-lock stays —
+  // trapping the user. fall back to a pinned tooltip with recovery buttons.
+  const missingSince = useRef<number | null>(null);
+  const [fallback, setFallback] = useState(false);
+  const fallbackRef = useRef(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const dialogOpenRef = useRef(false);
 
   const allow =
     "[data-tour-ui]" +
@@ -302,10 +322,18 @@ function TourOverlay({
       advancedRef.current = -1;
       if (timerRef.current) window.clearTimeout(timerRef.current);
       scrolledRef.current = "";
+      missingSince.current = null;
+      fallbackRef.current = false;
+      setFallback(false);
       goTo(n);
     },
     [goTo],
   );
+
+  const reopenBuilder = useCallback(() => {
+    const btn = document.querySelector('button[data-tour="new-workflow"]') as HTMLElement | null;
+    if (btn) btn.click();
+  }, []);
 
   const requestAdvance = useCallback(() => {
     if (advancedRef.current === step) return;
@@ -400,6 +428,11 @@ function TourOverlay({
       if (stepDef.kind === "spot") {
         const el = firstVisible(stepDef.target);
         if (el) {
+          if (missingSince.current !== null || fallbackRef.current) {
+            missingSince.current = null;
+            fallbackRef.current = false;
+            setFallback(false);
+          }
           const r = el.getBoundingClientRect();
           const key = `${r.x | 0}:${r.y | 0}:${r.width | 0}:${r.height | 0}`;
           if (key !== lastKey) {
@@ -413,10 +446,25 @@ function TourOverlay({
             scrolledRef.current = sKey;
             el.scrollIntoView({ block: "center", behavior: "smooth" });
           }
-        } else if (rectRef.current) {
-          rectRef.current = null;
-          setRect(null);
-          lastKey = "";
+        } else {
+          if (rectRef.current) {
+            rectRef.current = null;
+            setRect(null);
+            lastKey = "";
+          }
+          if (missingSince.current === null) missingSince.current = performance.now();
+          else if (
+            !fallbackRef.current &&
+            performance.now() - missingSince.current > 700
+          ) {
+            fallbackRef.current = true;
+            setFallback(true);
+          }
+        }
+        const dlg = !!document.querySelector('[data-slot="dialog-content"]');
+        if (dlg !== dialogOpenRef.current) {
+          dialogOpenRef.current = dlg;
+          setDialogOpen(dlg);
         }
         // confirmed (typing) steps only advance via Continue / Enter —
         // a single keystroke must not jump ahead and lock the input
@@ -459,6 +507,40 @@ function TourOverlay({
         Skip tour
       </Button>
     </div>
+  );
+
+  const tooltipBody = (stepDef: SpotStep) => (
+    <>
+      {progress}
+      <h3 className="text-sm font-semibold">{stepDef.title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{stepDef.body}</p>
+      {stepDef.confirm && (
+        <Button
+          size="sm"
+          className="mt-3 w-full"
+          disabled={!(stepDef.gate && gateSatisfied(stepDef.gate, storeRef, startedAt))}
+          onClick={confirmAdvance}
+        >
+          {stepDef.confirm}
+        </Button>
+      )}
+      {(stepDef.page && pathname !== stepDef.page) ||
+      (stepDef.page === pathname && !dialogOpen && step > 2) ? (
+        <div className="mt-3 flex flex-col gap-2">
+          {stepDef.page && pathname !== stepDef.page && (
+            <Button size="sm" onClick={() => router.push(stepDef.page!)}>
+              Take me to Workflows
+            </Button>
+          )}
+          {stepDef.page === pathname && !dialogOpen && step > 2 && (
+            <Button size="sm" onClick={reopenBuilder}>
+              Reopen the builder
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {controls}
+    </>
   );
 
   if (stepDef.kind === "center") {
@@ -506,6 +588,18 @@ function TourOverlay({
 
   return (
     <>
+      {!rect && fallback && (
+        // target not on screen (wrong page / dialog closed) — keep the tour
+        // visible and offer recovery instead of leaving a silent click-lock
+        <div
+          data-tour-ui
+          role="dialog"
+          aria-label="Intro guide"
+          className="pointer-events-auto fixed bottom-6 left-1/2 z-[101] w-[min(360px,calc(100vw-1.5rem))] -translate-x-1/2 rounded-xl border bg-popover p-4 shadow-2xl"
+        >
+          {tooltipBody(stepDef)}
+        </div>
+      )}
       {rect && (
         <>
           {/* spotlight mask: dims everything except a rounded hole on the target */}
@@ -527,22 +621,7 @@ function TourOverlay({
             className="pointer-events-auto fixed z-[101] w-[min(360px,calc(100vw-1.5rem))] rounded-xl border bg-popover p-4 shadow-2xl"
             style={tooltipStyle}
           >
-            {progress}
-            <h3 className="text-sm font-semibold">{stepDef.title}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{stepDef.body}</p>
-            {stepDef.kind === "spot" && stepDef.confirm && (
-              <Button
-                size="sm"
-                className="mt-3 w-full"
-                disabled={
-                  !(stepDef.gate && gateSatisfied(stepDef.gate, storeRef, startedAt))
-                }
-                onClick={confirmAdvance}
-              >
-                {stepDef.confirm}
-              </Button>
-            )}
-            {controls}
+            {tooltipBody(stepDef)}
           </div>
         </>
       )}
