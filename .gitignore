@@ -45,3 +45,4 @@ next-env.d.ts
 /.commandcode/
 /opencode.json
 /skills-lock.json
+nohup.out
