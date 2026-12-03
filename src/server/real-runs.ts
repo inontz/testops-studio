@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -376,10 +377,24 @@ const path = require("path");
 async function fetchRemoteFile(jobId: string, remoteName: string, localName: string): Promise<boolean> {
   const localDir = path.join(JOBS_ROOT, jobId);
   await mkdir(localDir, { recursive: true });
-  const out = await sshCapture(["cat", `${REMOTE_JOBS_ROOT}/${jobId}/${remoteName}`], 60_000);
-  if (!out) return false;
-  await writeFile(path.join(localDir, localName), Buffer.from(out, "binary"));
-  return true;
+  const localPath = path.join(localDir, localName);
+  // binary-safe transfer: pipe ssh stdout straight into a local file
+  const child = sshSpawn(["cat", `${REMOTE_JOBS_ROOT}/${jobId}/${remoteName}`]);
+  const ws = createWriteStream(localPath);
+  child.stdout?.pipe(ws);
+  await new Promise<void>((resolve) => {
+    child.on("close", () => ws.end());
+    child.on("error", () => {
+      ws.destroy();
+      resolve();
+    });
+    ws.on("finish", () => resolve());
+  });
+  try {
+    return (await stat(localPath)).size > 0;
+  } catch {
+    return false;
+  }
 }
 
 async function runPlaywright(
