@@ -470,7 +470,7 @@ function TourOverlay({
             data-tour-ui
             role="dialog"
             aria-label="Intro guide"
-            className="w-full max-w-md rounded-xl border bg-popover p-6 shadow-2xl"
+            className="pointer-events-auto w-full max-w-md rounded-xl border bg-popover p-6 shadow-2xl"
           >
             {progress}
             <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
@@ -524,7 +524,7 @@ function TourOverlay({
             data-tour-ui
             role="dialog"
             aria-label="Intro guide"
-            className="fixed z-[101] w-[min(360px,calc(100vw-1.5rem))] rounded-xl border bg-popover p-4 shadow-2xl"
+            className="pointer-events-auto fixed z-[101] w-[min(360px,calc(100vw-1.5rem))] rounded-xl border bg-popover p-4 shadow-2xl"
             style={tooltipStyle}
           >
             {progress}
