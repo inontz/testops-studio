@@ -113,6 +113,9 @@ type Store = {
   removeWorkflow: (id: string) => void;
   toggleTool: (id: keyof AppState["toolEnabled"], on: boolean) => void;
   runNow: (workflowId: string) => void;
+  stopRun: (runId: string) => void;
+  pauseRun: (runId: string) => void;
+  resumeRun: (runId: string) => void;
 };
 
 const StoreCtx = createContext<Store | null>(null);
@@ -247,7 +250,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const duration = 1200 + Math.random() * 3500;
         const ok = Math.random() > 0.12;
 
-        later(() => {
+        const complete = () => {
           const argsStr = Object.entries(step.args)
             .map(([k, v]) => `${k}=${v}`)
             .join(" ");
@@ -283,7 +286,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           } else {
             runStep();
           }
-        }, duration);
+        };
+
+        // hold the simulated clock while the run is paused; bail out
+        // entirely when the run was stopped or removed
+        const gate = () => {
+          const run = stateRef.current.runs.find((r) => r.id === runId);
+          if (!run || run.status !== "running") return;
+          if (run.paused) {
+            later(gate, 400);
+            return;
+          }
+          complete();
+        };
+        later(gate, duration);
       };
 
       const finish = () => {
@@ -322,6 +338,72 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [startRun],
   );
+
+  /* -------- run control (stop / pause / resume) -------- */
+
+  const stopRun = useCallback((runId: string) => {
+    setState((s) => ({
+      ...s,
+      runs: s.runs.map((r) =>
+        r.id !== runId
+          ? r
+          : {
+              ...r,
+              paused: false,
+              status: "failed" as const,
+              durationMs: Date.now() - r.startedAt,
+              steps: r.steps.map((sr) =>
+                sr.status === "running" || sr.status === "pending"
+                  ? {
+                      ...sr,
+                      status: "failed" as const,
+                      summary: "cancelled by user",
+                      log: [...sr.log, "✗ cancelled by user"],
+                    }
+                  : sr,
+              ),
+            },
+      ),
+    }));
+  }, []);
+
+  const pauseRun = useCallback((runId: string) => {
+    setState((s) => ({
+      ...s,
+      runs: s.runs.map((r) =>
+        r.id === runId && r.status === "running" && !r.paused
+          ? {
+              ...r,
+              paused: true,
+              steps: r.steps.map((sr) =>
+                sr.status === "running"
+                  ? { ...sr, log: [...sr.log, "⏸ paused by user"] }
+                  : sr,
+              ),
+            }
+          : r,
+      ),
+    }));
+  }, []);
+
+  const resumeRun = useCallback((runId: string) => {
+    setState((s) => ({
+      ...s,
+      runs: s.runs.map((r) =>
+        r.id === runId && r.status === "running" && r.paused
+          ? {
+              ...r,
+              paused: false,
+              steps: r.steps.map((sr) =>
+                sr.status === "running"
+                  ? { ...sr, log: [...sr.log, "▶ resumed by user"] }
+                  : sr,
+              ),
+            }
+          : r,
+      ),
+    }));
+  }, []);
 
   /* -------- auto schedule (simulated) -------- */
   useEffect(() => {
@@ -365,8 +447,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, scheduleTick, addWorkflow, updateWorkflow, removeWorkflow, toggleTool, runNow }),
-    [state, scheduleTick, addWorkflow, updateWorkflow, removeWorkflow, toggleTool, runNow],
+    () => ({
+      state,
+      scheduleTick,
+      addWorkflow,
+      updateWorkflow,
+      removeWorkflow,
+      toggleTool,
+      runNow,
+      stopRun,
+      pauseRun,
+      resumeRun,
+    }),
+    [state, scheduleTick, addWorkflow, updateWorkflow, removeWorkflow, toggleTool, runNow, stopRun, pauseRun, resumeRun],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

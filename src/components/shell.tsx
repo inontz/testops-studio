@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, Moon, Sun, X } from "lucide-react";
+import { Menu, Moon, Sun, X, CircleHelp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HelpDrawer } from "@/components/help-drawer";
 import { useStore, relativeTime } from "@/lib/store";
 
 const NAV = [
@@ -78,6 +79,7 @@ function isActive(pathname: string, href: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   // close the mobile menu whenever the route changes
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -123,6 +125,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex-1" />
 
           <LatestRunBadge className="hidden sm:flex" />
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 gap-1.5 px-2"
+            onClick={() => setHelpOpen(true)}
+            aria-label="เปิดคู่มือการใช้งาน"
+          >
+            <CircleHelp className="size-4" />
+            <span className="hidden sm:inline">คู่มือ</span>
+          </Button>
 
           <ThemeToggle />
 
@@ -180,6 +193,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+
+      {helpOpen && <HelpDrawer onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }

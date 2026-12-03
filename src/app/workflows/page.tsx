@@ -118,13 +118,16 @@ function WorkflowCard({
   onRun: () => void;
   onDelete: () => void;
 }) {
-  const { state, scheduleTick } = useStore();
+  const { state, scheduleTick, stopRun } = useStore();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const lastRun = useMemo(
     () => state.runs.find((r) => r.workflowId === wf.id),
     [state.runs, wf.id],
+  );
+  const activeRun = state.runs.find(
+    (r) => r.workflowId === wf.id && (r.status === "running" || r.status === "queued"),
   );
   const countdown = mounted ? nextRunIn(wf, scheduleTick) : null;
 
@@ -178,9 +181,19 @@ function WorkflowCard({
         </div>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button size="sm" onClick={onRun} disabled={wf.steps.length === 0}>
-          Run now
-        </Button>
+        {activeRun ? (
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => stopRun(activeRun.id)}
+          >
+            Stop run
+          </Button>
+        ) : (
+          <Button size="sm" onClick={onRun} disabled={wf.steps.length === 0}>
+            Run now
+          </Button>
+        )}
         <Button size="sm" variant="secondary" onClick={onEdit}>
           Edit
         </Button>

@@ -72,6 +72,8 @@ export type Run = {
   trigger: "manual" | "schedule";
   startedAt: number;
   status: RunStatus;
+  /** simulation: the run clock is held while paused */
+  paused?: boolean;
   durationMs: number;
   steps: StepRun[];
 };
