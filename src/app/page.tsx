@@ -45,9 +45,6 @@ export default function DashboardPage() {
             Orchestrate open-source testing tools as scheduled workflows and task jobs.
           </p>
         </div>
-        <Link href="/workflows">
-          <Button size="sm">New workflow</Button>
-        </Link>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
