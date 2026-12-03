@@ -209,6 +209,42 @@ export function resumeJob(id: string): void {
   }
 }
 
+/* ---------------------------------------------------------------- health */
+
+export type ToolHealth = {
+  ok: boolean;
+  host: string;
+  ssh: boolean;
+  latencyMs: number;
+  images: Record<string, boolean>;
+  checkedAt: number;
+};
+
+let healthCache: { at: number; data: ToolHealth } | null = null;
+
+export async function healthCheck(): Promise<ToolHealth> {
+  if (healthCache && Date.now() - healthCache.at < 10_000) return healthCache.data;
+  const t0 = Date.now();
+  const out = await sshCapture(
+    ["docker", "images", "--format", "{{.Repository}}:{{.Tag}}"],
+    8_000,
+  );
+  const data: ToolHealth = {
+    ok: out.includes("testops-playwright"),
+    host: SSH_TARGET,
+    ssh: out.trim().length > 0,
+    latencyMs: Date.now() - t0,
+    images: {
+      "testops-playwright": out.includes("testops-playwright:"),
+      "grafana/k6": out.includes("grafana/k6:"),
+      "curlimages/curl": out.includes("curlimages/curl:"),
+    },
+    checkedAt: Date.now(),
+  };
+  healthCache = { at: Date.now(), data };
+  return data;
+}
+
 /* ------------------------------------------------------------- executor */
 
 async function execute(

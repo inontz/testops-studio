@@ -56,34 +56,34 @@ function seedState(): AppState {
   const smoke = seedWorkflow(
     "wf-smoke",
     "Checkout smoke test",
-    "https://staging.acme.io",
+    "https://example.com",
     "hourly",
     ["staging", "smoke"],
     [
-      { tool: "bruno", args: { collection: "api-tests/checkout", env: "staging" } },
-      { tool: "playwright", args: { url: "https://staging.acme.io/checkout", browser: "chromium", spec: "tests/smoke/*.spec.ts", headed: "false" } },
+      { tool: "bruno", args: { collection: "https://example.com", env: "staging" } },
+      { tool: "playwright", args: { url: "https://example.com", browser: "chromium", spec: "tests/smoke/*.spec.ts", headed: "false" } },
     ],
   );
   const load = seedWorkflow(
     "wf-load",
     "API load check",
-    "https://api.acme.io",
+    "https://example.com",
     "daily",
     ["api", "load"],
     [
-      { tool: "schemathesis", args: { spec: "https://api.acme.io/openapi.json", hypotheses: "100", checks: "all" } },
-      { tool: "k6", args: { url: "https://api.acme.io/health", vus: "50", duration: "30s", script: "scripts/health.js" } },
+      { tool: "schemathesis", args: { spec: "https://example.com", hypotheses: "100", checks: "all" } },
+      { tool: "k6", args: { url: "https://example.com", vus: "50", duration: "30s", script: "scripts/health.js" } },
     ],
   );
   const sec = seedWorkflow(
     "wf-sec",
     "Nightly security sweep",
-    "https://acme.io",
+    "https://example.com",
     "daily",
     ["security"],
     [
-      { tool: "nuclei", args: { url: "https://acme.io", severity: "critical,high", tags: "cve,misconfig" } },
-      { tool: "zap", args: { url: "https://acme.io", scan: "spider+active" } },
+      { tool: "nuclei", args: { url: "https://example.com", severity: "critical,high", tags: "cve,misconfig" } },
+      { tool: "zap", args: { url: "https://example.com", scan: "spider+active" } },
     ],
   );
   return {
@@ -108,6 +108,7 @@ function seedState(): AppState {
 type Store = {
   state: AppState;
   scheduleTick: number;
+  runnerOffline: boolean;
   addWorkflow: (w: Omit<Workflow, "id" | "createdAt">) => void;
   updateWorkflow: (id: string, patch: Partial<Workflow>) => void;
   removeWorkflow: (id: string) => void;
@@ -139,6 +140,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as AppState;
+        // seed demo workflows used to point at fictional acme.io hosts —
+        // retarget them so real executions can succeed out of the box
+        const seedIds = new Set(["wf-smoke", "wf-load", "wf-sec"]);
+        const fixUrl = (v: string) => (/acme\.io/.test(v) ? "https://example.com" : v);
+        saved.workflows = saved.workflows.map((w) => {
+          if (!seedIds.has(w.id)) return w;
+          const touched =
+            /acme\.io/.test(w.target) ||
+            w.steps.some((s) => Object.values(s.args).some((v) => /acme\.io/.test(v)));
+          if (!touched) return w;
+          return {
+            ...w,
+            target: fixUrl(w.target),
+            steps: w.steps.map((s) => ({
+              ...s,
+              args: Object.fromEntries(
+                Object.entries(s.args).map(([k, v]) => [k, fixUrl(String(v))]),
+              ),
+            })),
+          };
+        });
         /* runs "in flight" when the page unloaded have no timers anymore —
            normalize them so they don't look stuck forever */
         saved.runs = saved.runs.map((r) => {
@@ -164,6 +186,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     hydratedRef.current = true;
   }, []);
   const [scheduleTick, setScheduleTick] = useState(0);
+  const [runnerOffline, setRunnerOffline] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -373,8 +396,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }),
       }).then((res) => {
         if (!res.ok) throw new Error("runner unavailable");
+        setRunnerOffline(false);
       }).catch(() => {
-        // runner unreachable — drop the shell run and fall back to simulation
+        // runner unreachable — tell the user and fall back to simulation
+        setRunnerOffline(true);
         setState((s) => ({ ...s, runs: s.runs.filter((r) => r.id !== runId) }));
         startRun(wf, trigger);
       });
@@ -603,6 +628,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       scheduleTick,
+      runnerOffline,
       addWorkflow,
       updateWorkflow,
       removeWorkflow,
@@ -612,7 +638,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pauseRun,
       resumeRun,
     }),
-    [state, scheduleTick, addWorkflow, updateWorkflow, removeWorkflow, toggleTool, runNow, stopRun, pauseRun, resumeRun],
+    [state, scheduleTick, runnerOffline, addWorkflow, updateWorkflow, removeWorkflow, toggleTool, runNow, stopRun, pauseRun, resumeRun],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

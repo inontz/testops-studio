@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, Moon, Sun, X, CircleHelp } from "lucide-react";
+import { Menu, Moon, Sun, X, CircleHelp, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpDrawer } from "@/components/help-drawer";
+import { useToolHealth } from "@/lib/use-tool-health";
 import { useStore, relativeTime } from "@/lib/store";
 
 const NAV = [
@@ -80,6 +81,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const { runnerOffline } = useStore();
+  const { health } = useToolHealth(60_000);
 
   // close the mobile menu whenever the route changes
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -125,6 +128,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex-1" />
 
           <LatestRunBadge className="hidden sm:flex" />
+
+          <Link
+            href="/tools"
+            aria-label="สถานะ runner"
+            className="hidden items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
+          >
+            <span
+              className={
+                "size-2 rounded-full " +
+                (!health ? "bg-muted-foreground/40" : health.ok ? "bg-green-500" : "bg-red-500")
+              }
+            />
+            runner {health ? (health.ok ? "online" : "offline") : "…"}
+          </Link>
 
           <Button
             variant="ghost"
@@ -179,6 +196,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         )}
       </header>
+
+      {runnerOffline && (
+        <div className="flex items-center justify-center gap-2 border-b bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-700 dark:text-amber-400">
+          <TriangleAlert className="size-3.5 shrink-0" />
+          เชื่อมต่อ execution runner (docker host) ไม่ได้ — ขณะนี้รันแบบจำลองแทน · ดูสถานะที่หน้า Tool catalog
+        </div>
+      )}
 
       <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
 
