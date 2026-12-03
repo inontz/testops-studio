@@ -60,6 +60,8 @@ export type StepRun = {
   summary: string;
   log: string[];
   durationMs: number;
+  videoUrl?: string;
+  screenshotUrl?: string;
 };
 
 export type RunStatus = "queued" | "running" | "success" | "failed";
@@ -72,6 +74,8 @@ export type Run = {
   trigger: "manual" | "schedule";
   startedAt: number;
   status: RunStatus;
+  /** set when the run is executed for real via the server runner */
+  realId?: string;
   /** simulation: the run clock is held while paused */
   paused?: boolean;
   durationMs: number;

@@ -95,25 +95,50 @@ export function HelpDrawer({ onClose }: { onClose: () => void }) {
 
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                5 · Logs และ Live view
+                5 · การรันจริง (Real execution)
               </h3>
               <p className="text-muted-foreground">
-                Step ที่เป็นสาย UI (<b>Playwright, Appium, Maestro</b>) จะมีภาพจำลอง browser
-                แสดงในหน้ารายละเอียด run — ในเดโม่นี้เป็น <b>preview จำลอง</b> เพราะไม่มีการรัน browser จริง
-              </p>
-              <p className="text-muted-foreground">
-                ถ้าจะให้เห็น browser แบบ <b>headed (ไม่ headless) จริง</b> ต้องรัน runner จริงบนเครื่อง/คอนเทนเนอร์
-                แล้วส่งภาพหน้าจอมาแสดงในเว็บ เช่น
+                การกด <b>Run now</b> จะรันเครื่องมือ <b>ของจริง</b> ผ่าน Docker บนเครื่อง{" "}
+                <code className="rounded bg-muted px-1">192.168.1.14</code>:
               </p>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>รัน Playwright แบบ <code className="rounded bg-muted px-1">headless: false</code> บน runner พร้อม X server แล้ว stream ผ่าน <b>VNC / noVNC</b></li>
-                <li>ใช้ <b>Playwright Trace Viewer</b> หรือบันทึก video แล้วเปิดดูย้อนหลัง (ง่ายกว่า และ debug ได้เต็มรูปแบบ)</li>
+                <li><b>Playwright</b> — เปิด browser Chromium จริง เข้าหน้าเว็บ target ตรวจว่าโหลดได้ (status &lt; 400) พร้อม <b>บันทึกวิดีโอ + screenshot จริง</b> ดูได้ในหน้ารายละเอียด run</li>
+                <li><b>k6</b> — ยิงโหลดจริงตามค่า <code className="rounded bg-muted px-1">vus</code> / <code className="rounded bg-muted px-1">duration</code> ที่ตั้งไว้ ได้ summary metrics จริง</li>
+                <li><b>Bruno / Schemathesis</b> — ตรวจสถานะ HTTP จริงของ target ด้วย curl</li>
+                <li><b>ZAP, nuclei, Locust, Appium, Maestro</b> — ยังไม่ได้ deploy บน docker host จะรันแบบจำลอง และมีข้อความกำกับใน log</li>
               </ul>
+              <p className="text-muted-foreground">
+                ⚠ Target ต้องเป็นเว็บจริงที่เข้าถึงได้จาก docker host — workflow ตัวอย่างในระบบชี้ไปที่
+                <code className="mx-1 rounded bg-muted px-1">staging.acme.io</code>
+                ซึ่งไม่มีอยู่จริง จะ fail พร้อม DNS error (ถือว่าถูกต้อง)
+                ลองสร้าง workflow ชี้ไปที่ <code className="rounded bg-muted px-1">https://example.com</code>
+                เพื่อดูผลผ่านจริง
+              </p>
+              <p className="text-muted-foreground">
+                ทั้ง <b>Pause / Resume</b> (หยุด/ต่อ container จริง) และ <b>Stop</b> (หยุด container ทันที)
+                ทำงานกับ run จริงได้เหมือนกัน
+              </p>
             </section>
 
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                6 · เครื่องมือในระบบ
+                6 · Logs และ Live view
+              </h3>
+              <p className="text-muted-foreground">
+                ทุก run มี <b>Console</b> รวม log สดทุก step และ log แยกต่อ step ใน accordion
+                สำหรับ step สาย UI (<b>Playwright</b>) จะมี <b>วิดีโอ browser จริง</b> ให้เล่นย้อนหลังเมื่อ run เสร็จ
+                และ screenshot ประกอบ
+              </p>
+              <p className="text-muted-foreground">
+                ถ้าอยากดู browser แบบ <b>headed สด ๆ</b> ระหว่างรัน ต้อง stream หน้าจอจาก docker host
+                เช่น รัน container Playwright พร้อม VNC/noVNC หรือใช้ Xvfb + screen sharing —
+                ตอนนี้ระบบบันทึกวิดีโอให้ดูย้อนหลังแทน
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                7 · เครื่องมือในระบบ
               </h3>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li><b>Playwright</b> — E2E เว็บข้าม browser</li>
@@ -128,8 +153,9 @@ export function HelpDrawer({ onClose }: { onClose: () => void }) {
             <Separator />
 
             <p className="pb-2 text-[11px] text-muted-foreground">
-              หมายเหตุ: ทุกอย่างในเดโม่นี้ (workflows, runs, logs, ภาพ live view) เป็นการจำลอง
-              เก็บใน localStorage ของเบราว์เซอร์ — ล้างข้อมูลเบราว์เซอร์จะ reset กลับค่าเริ่มต้น
+              หมายเหตุ: workflows / ประวัติ run เก็บใน localStorage ของเบราว์เซอร์ — ส่วนการรันเกิดจริงบน
+              server ผ่าน Docker ที่ 192.168.1.14 (Playwright, k6, curl) — รีเฟรชหน้าไม่ทำให้ run ที่กำลังทำงานหาย
+              เครื่องมือที่ยังไม่ deploy (ZAP, nuclei, Locust, Appium, Maestro) จะจำลองผลแทน
             </p>
           </div>
         </ScrollArea>

@@ -273,12 +273,29 @@ function RunDetail({ run, onClose }: { run: Run; onClose: () => void }) {
                   </AccordionTrigger>
                   <AccordionContent>
                     <div className="space-y-3">
-                      <LiveBrowser
-                        target={run.target}
-                        tool={s.tool}
-                        status={s.status}
-                        paused={!!run.paused}
-                      />
+                      {s.videoUrl && (
+                        <video
+                          controls
+                          className="w-full rounded-lg border"
+                          src={s.videoUrl}
+                          preload="metadata"
+                        />
+                      )}
+                      {!s.videoUrl && s.screenshotUrl && (
+                        <img
+                          src={s.screenshotUrl}
+                          alt="browser screenshot"
+                          className="w-full rounded-lg border"
+                        />
+                      )}
+                      {!s.videoUrl && (
+                        <LiveBrowser
+                          target={run.target}
+                          tool={s.tool}
+                          status={s.status}
+                          paused={!!run.paused}
+                        />
+                      )}
                       {s.log.length > 0 ? (
                         <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed text-muted-foreground">
                           {s.log.join("\n")}

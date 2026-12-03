@@ -142,6 +142,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         /* runs "in flight" when the page unloaded have no timers anymore —
            normalize them so they don't look stuck forever */
         saved.runs = saved.runs.map((r) => {
+          // live remote runs are reconciled by the real-run poller — keep them
+          if (r.realId) return r;
           if (r.status !== "running" && r.status !== "queued") return r;
           return {
             ...r,
@@ -161,7 +163,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     hydratedRef.current = true;
   }, []);
-
   const [scheduleTick, setScheduleTick] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -328,20 +329,156 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const startedRef = useRef<string[]>([]);
-  const runNow = useCallback(
-    (workflowId: string) => {
-      const wf = stateRef.current.workflows.find((w) => w.id === workflowId);
-      if (!wf) return;
-      const key = `${wf.id}:${Date.now()}`;
-      startedRef.current.push(key);
-      startRun(wf, "manual");
+
+  /* -------- real execution via the server runner (docker host) -------- */
+
+  const startRealRun = useCallback(
+    (wf: Workflow, trigger: Run["trigger"]) => {
+      const runId = uid();
+      const run: Run = {
+        id: runId,
+        workflowId: wf.id,
+        workflowName: wf.name,
+        target: wf.target,
+        trigger,
+        startedAt: Date.now(),
+        status: "running",
+        durationMs: 0,
+        realId: runId,
+        steps: wf.steps.map((s) => ({
+          stepId: s.id,
+          tool: s.tool,
+          label: TOOL_MAP[s.tool]?.name ?? s.tool,
+          status: "pending",
+          summary: "",
+          log: [],
+          durationMs: 0,
+        })),
+      };
+      startedRef.current.push(runId);
+      setState((s) => ({ ...s, runs: [run, ...s.runs].slice(0, MAX_RUNS) }));
+
+      void fetch("/api/real-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "start",
+          run: {
+            id: runId,
+            workflowId: wf.id,
+            workflowName: wf.name,
+            target: wf.target,
+            steps: wf.steps.map((s) => ({ tool: s.tool, args: s.args })),
+          },
+        }),
+      }).then((res) => {
+        if (!res.ok) throw new Error("runner unavailable");
+      }).catch(() => {
+        // runner unreachable — drop the shell run and fall back to simulation
+        setState((s) => ({ ...s, runs: s.runs.filter((r) => r.id !== runId) }));
+        startRun(wf, trigger);
+      });
     },
     [startRun],
   );
 
+  const runNow = useCallback(
+    (workflowId: string) => {
+      const wf = stateRef.current.workflows.find((w) => w.id === workflowId);
+      if (!wf) return;
+      startRealRun(wf, "manual");
+    },
+    [startRealRun],
+  );
+
+  // reconcile live remote runs with the server runner
+  useEffect(() => {
+    const mergeReal = (run: Run, snap: {
+      status: Run["status"];
+      paused?: boolean;
+      durationMs: number;
+      steps: {
+        status: Run["steps"][number]["status"];
+        summary: string;
+        log: string[];
+        durationMs: number;
+        videoUrl?: string;
+        screenshotUrl?: string;
+      }[];
+    }): Run => ({
+      ...run,
+      status: snap.status === "running" ? "running" : snap.status,
+      paused: snap.paused,
+      durationMs: snap.durationMs,
+      steps: run.steps.map((sr, i) => {
+        const rs = snap.steps?.[i];
+        if (!rs) return sr;
+        return {
+          ...sr,
+          status: rs.status,
+          summary: rs.summary,
+          log: rs.log,
+          durationMs: rs.durationMs,
+          videoUrl: rs.videoUrl,
+          screenshotUrl: rs.screenshotUrl,
+        };
+      }),
+    });
+
+    const iv = setInterval(async () => {
+      const active = stateRef.current.runs.filter(
+        (r) => r.realId && (r.status === "running" || r.status === "queued"),
+      );
+      if (active.length === 0) return;
+      for (const r of active) {
+        try {
+          const res = await fetch(`/api/real-run?id=${r.realId}`);
+          if (res.status === 404) {
+            // the server runner restarted and lost the job
+            setState((s) => ({
+              ...s,
+              runs: s.runs.map((x) =>
+                x.id === r.id
+                  ? {
+                      ...x,
+                      status: "failed" as const,
+                      durationMs: x.durationMs || Date.now() - x.startedAt,
+                      steps: x.steps.map((sr) =>
+                        sr.status === "running" || sr.status === "pending"
+                          ? { ...sr, status: "failed" as const, summary: "runner restarted" }
+                          : sr,
+                      ),
+                    }
+                  : x,
+              ),
+            }));
+            continue;
+          }
+          if (!res.ok) continue;
+          const snap = await res.json();
+          setState((s) => ({
+            ...s,
+            runs: s.runs.map((x) => (x.id === r.id ? mergeReal(x, snap) : x)),
+          }));
+        } catch {
+          /* network hiccup — retry on the next tick */
+        }
+      }
+    }, 900);
+    return () => clearInterval(iv);
+  }, []);
+
   /* -------- run control (stop / pause / resume) -------- */
 
   const stopRun = useCallback((runId: string) => {
+    const run = stateRef.current.runs.find((r) => r.id === runId);
+    if (run?.realId) {
+      void fetch("/api/real-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "stop", id: run.realId }),
+      }).catch(() => {});
+    }
     setState((s) => ({
       ...s,
       runs: s.runs.map((r) =>
@@ -368,6 +505,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const pauseRun = useCallback((runId: string) => {
+    const run = stateRef.current.runs.find((r) => r.id === runId);
+    if (run?.realId) {
+      void fetch("/api/real-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pause", id: run.realId }),
+      }).catch(() => {});
+    }
     setState((s) => ({
       ...s,
       runs: s.runs.map((r) =>
@@ -387,6 +532,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resumeRun = useCallback((runId: string) => {
+    const run = stateRef.current.runs.find((r) => r.id === runId);
+    if (run?.realId) {
+      void fetch("/api/real-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resume", id: run.realId }),
+      }).catch(() => {});
+    }
     setState((s) => ({
       ...s,
       runs: s.runs.map((r) =>
@@ -418,11 +571,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const alreadyRan = s.runs.some(
           (r) => r.workflowId === wf.id && Date.now() - r.startedAt < 90_000,
         );
-        if (!alreadyRan) startRun(wf, "schedule");
+        if (!alreadyRan) startRealRun(wf, "schedule");
       });
     }, 30_000);
     return () => clearInterval(iv);
-  }, [startRun]);
+  }, [startRealRun]);
 
   const addWorkflow = useCallback((w: Omit<Workflow, "id" | "createdAt">) => {
     setState((s) => ({
