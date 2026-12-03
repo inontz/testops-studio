@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, Moon, Sun, X, GraduationCap } from "lucide-react";
+import { Menu, Moon, Sun, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useTour } from "@/components/tour";
 import { useStore, relativeTime } from "@/lib/store";
 
 const NAV = [
@@ -79,7 +78,6 @@ function isActive(pathname: string, href: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const { startTour } = useTour();
 
   // close the mobile menu whenever the route changes
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -106,7 +104,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={n.href}
                   href={n.href}
                   aria-current={active ? "page" : undefined}
-                  data-tour={n.href === "/workflows" ? "nav-workflows" : undefined}
                   className={
                     "relative rounded-md px-3 py-2 text-sm transition-colors " +
                     (active
@@ -133,7 +130,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             variant="ghost"
             size="icon"
             className="md:hidden"
-            data-tour="nav-toggle"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
@@ -155,7 +151,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={n.href}
                     href={n.href}
                     aria-current={active ? "page" : undefined}
-                    data-tour={n.href === "/workflows" ? "nav-workflows" : undefined}
                     className={
                       "rounded-md px-3 py-2.5 text-sm transition-colors " +
                       (active
@@ -176,17 +171,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <footer className="border-t">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-2 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6">
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span>TestOps Studio — open-source testing workflow platform</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-muted-foreground"
-              onClick={startTour}
-            >
-              <GraduationCap className="size-3.5" /> Replay intro
-            </Button>
-          </div>
+          <span>TestOps Studio — open-source testing workflow platform</span>
           <div className="flex flex-wrap justify-center gap-1">
             <Badge variant="outline">E2E · Load</Badge>
             <Badge variant="outline">API</Badge>

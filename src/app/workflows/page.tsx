@@ -43,14 +43,12 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/shell";
-import { useTour } from "@/components/tour";
 import { defaultArgs, TOOLS, TOOL_MAP } from "@/lib/tools";
 import { nextRunIn, relativeTime, useStore } from "@/lib/store";
 import type { ToolId, Workflow, WorkflowStep } from "@/lib/types";
 
 export default function WorkflowsPage() {
   const { state, addWorkflow, updateWorkflow, removeWorkflow, runNow } = useStore();
-  const { phase: tourPhase } = useTour();
   const [editing, setEditing] = useState<Workflow | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -63,7 +61,7 @@ export default function WorkflowsPage() {
             Chain testing tools into a pipeline, then schedule or trigger it on demand.
           </p>
         </div>
-        <Button size="sm" data-tour="new-workflow" onClick={() => setCreating(true)}>
+        <Button size="sm" onClick={() => setCreating(true)}>
           New workflow
         </Button>
       </div>
@@ -94,10 +92,6 @@ export default function WorkflowsPage() {
           setCreating(false);
           setEditing(null);
         }}
-        // while the intro tour is active, outside taps (e.g. on the tour
-        // tooltip) must not dismiss the builder — the tap's click would
-        // otherwise land on an unmounted element and the tour would stall
-        onDismissLocked={tourPhase === "active"}
         onSave={(data) => {
           if (editing) updateWorkflow(editing.id, data);
           else addWorkflow(data);
@@ -226,13 +220,11 @@ function WorkflowBuilder({
   workflow,
   onClose,
   onSave,
-  onDismissLocked,
 }: {
   open: boolean;
   workflow: Workflow | null;
   onClose: () => void;
   onSave: (w: Omit<Workflow, "id" | "createdAt">) => void;
-  onDismissLocked?: boolean;
 }) {
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
@@ -277,7 +269,7 @@ function WorkflowBuilder({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o && !onDismissLocked) onClose();
+        if (!o) onClose();
       }}
     >
       <DialogContent className="sm:max-w-[660px]">
@@ -311,7 +303,7 @@ function WorkflowBuilder({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label className="mb-1.5 block">Schedule</Label>
-              <div className="flex flex-wrap gap-1.5" data-tour="schedule">
+              <div className="flex flex-wrap gap-1.5">
                 {(["manual", "hourly", "daily"] as const).map((s) => (
                   <Button
                     key={s}
@@ -372,7 +364,7 @@ function WorkflowBuilder({
                 Steps ({steps.length})
               </div>
               <Select onValueChange={(v) => addStep(v as ToolId)}>
-                <SelectTrigger className="w-[200px]" size="sm" aria-label="Add a step" data-tour="add-step">
+                <SelectTrigger className="w-[200px]" size="sm" aria-label="Add a step">
                   <SelectValue placeholder="Add a step…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -423,7 +415,7 @@ function WorkflowBuilder({
           <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button size="sm" onClick={save} disabled={!valid} data-tour="create-workflow">
+          <Button size="sm" onClick={save} disabled={!valid}>
             {workflow ? "Save changes" : "Create workflow"}
           </Button>
         </DialogFooter>
@@ -449,7 +441,7 @@ function StepEditor({
 }) {
   const def = TOOL_MAP[step.tool];
   return (
-    <Card className="p-3" data-tour="step-card">
+    <Card className="p-3">
       <div className="flex items-center gap-2">
         <Badge variant="secondary" className="font-normal">
           {index + 1}. {def.name}

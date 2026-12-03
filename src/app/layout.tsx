@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store";
-import { TourProvider } from "@/components/tour";
 import { AppShell } from "@/components/shell";
 
 const geistSans = Geist({
@@ -44,9 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
 
         <StoreProvider>
-          <TourProvider>
-            <AppShell>{children}</AppShell>
-          </TourProvider>
+          <AppShell>{children}</AppShell>
         </StoreProvider>
       </body>
     </html>
