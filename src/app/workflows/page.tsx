@@ -1,7 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import {
+  Background,
+  Controls,
+  Handle,
+  MiniMap,
+  Position,
+  ReactFlow,
+  ReactFlowProvider,
+  applyNodeChanges,
+  type Edge,
+  type Node,
+  type NodeTypes,
+  type XYPosition,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -245,6 +260,7 @@ function WorkflowBuilder({
   const [tags, setTags] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState("");
   const [steps, setSteps] = useState<WorkflowStep[]>([]);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [initializedFor, setInitializedFor] = useState<string>("");
 
   // re-initialize when opening for a different workflow
@@ -256,6 +272,7 @@ function WorkflowBuilder({
     setSchedule(workflow?.schedule ?? "manual");
     setTags(workflow?.tags ?? []);
     setSteps(workflow?.steps ?? []);
+    setSelectedStepId(null);
   }
 
   const addTag = () => {
@@ -285,7 +302,7 @@ function WorkflowBuilder({
         if (!o) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-[660px]">
+      <DialogContent className="sm:max-w-[880px]">
         <DialogHeader>
           <DialogTitle>{workflow ? "Edit workflow" : "New workflow"}</DialogTitle>
           <DialogDescription>
@@ -374,7 +391,7 @@ function WorkflowBuilder({
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Steps ({steps.length})
+                Pipeline ({steps.length} steps)
               </div>
               <Select onValueChange={(v) => addStep(v as ToolId)}>
                 <SelectTrigger className="w-[200px]" size="sm" aria-label="Add a step">
@@ -390,36 +407,53 @@ function WorkflowBuilder({
               </Select>
             </div>
 
-            {steps.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                No steps yet — add a tool above. Steps run in the order listed.
-              </div>
-            ) : (
-              <ScrollArea className="max-h-[320px] pr-2">
-                <div className="space-y-2">
-                  {steps.map((s, i) => (
-                    <StepEditor
-                      key={s.id}
-                      index={i}
+            {(() => {
+              const selectedStep = steps.find((s) => s.id === selectedStepId) ?? null;
+              const selIdx = selectedStep ? steps.indexOf(selectedStep) : -1;
+              return (
+                <div className="flex flex-col gap-2 lg:flex-row">
+                  <div className="h-[300px] min-w-0 flex-1 overflow-hidden rounded-lg border bg-muted/20 lg:h-[340px]">
+                    <StepCanvas
+                      steps={steps}
+                      name={name || "New workflow"}
+                      target={target || "no target set"}
+                      schedule={schedule}
+                      selectedId={selectedStepId}
+                      onSelect={setSelectedStepId}
+                    />
+                  </div>
+                  {selectedStep && (
+                    <StepArgsPanel
+                      step={selectedStep}
+                      index={selIdx}
                       total={steps.length}
-                      step={s}
                       onChange={(next) =>
-                        setSteps((all) => all.map((x) => (x.id === s.id ? next : x)))
+                        setSteps((all) => all.map((x) => (x.id === selectedStep.id ? next : x)))
                       }
-                      onRemove={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
+                      onRemove={() => {
+                        setSteps((all) => all.filter((x) => x.id !== selectedStep.id));
+                        setSelectedStepId(null);
+                      }}
                       onMove={(dir) =>
                         setSteps((all) => {
-                          const j = i + dir;
-                          if (j < 0 || j >= all.length) return all;
+                          const j = selIdx + dir;
+                          if (selIdx < 0 || j < 0 || j >= all.length) return all;
                           const copy = [...all];
-                          [copy[i], copy[j]] = [copy[j], copy[i]];
+                          [copy[selIdx], copy[j]] = [copy[j], copy[selIdx]];
                           return copy;
                         })
                       }
+                      onClose={() => setSelectedStepId(null)}
                     />
-                  ))}
+                  )}
                 </div>
-              </ScrollArea>
+              );
+            })()}
+            {steps.length === 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                No steps yet — add a tool above to build the pipeline. Steps run in order, one after
+                another. Click a node to edit its arguments.
+              </p>
             )}
           </div>
         </div>
@@ -437,13 +471,154 @@ function WorkflowBuilder({
   );
 }
 
-function StepEditor({
+/* ------------------------------------------------- node canvas (react flow) */
+
+type StepNodeData = { index: number; name: string; category: string; summary: string };
+type StartNodeData = { name: string; target: string; schedule: string };
+
+function argsSummary(args: Record<string, string>): string {
+  const entries = Object.entries(args).filter(([, v]) => v);
+  if (entries.length === 0) return "no arguments";
+  return entries.slice(0, 3).map(([k, v]) => `${k}=${v}`).join(" · ");
+}
+
+function StartNodeView({ data }: { data: StartNodeData }) {
+  return (
+    <div className="w-52 rounded-lg border-2 border-primary/40 bg-primary/5 px-3 py-2 shadow-md">
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        Trigger
+      </div>
+      <div className="truncate text-xs font-semibold">{data.name}</div>
+      <div className="truncate text-[11px] text-muted-foreground">{data.target}</div>
+      <div className="text-[11px] text-muted-foreground">schedule: {data.schedule}</div>
+      <Handle type="source" position={Position.Bottom} className="!bg-primary" />
+    </div>
+  );
+}
+
+function StepNodeView({ data, selected }: { data: StepNodeData; selected?: boolean }) {
+  return (
+    <div
+      className={
+        "w-52 rounded-lg border bg-background px-3 py-2 shadow-md " +
+        (selected ? "ring-2 ring-primary" : "")
+      }
+    >
+      <Handle type="target" position={Position.Top} className="!bg-primary" />
+      <div className="flex items-center gap-2">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
+          {data.index + 1}
+        </span>
+        <span className="truncate text-xs font-semibold">{data.name}</span>
+        <Badge variant="outline" className="ml-auto px-1 py-0 text-[10px]">
+          {data.category}
+        </Badge>
+      </div>
+      <div className="mt-1 truncate text-[11px] text-muted-foreground" title={data.summary}>
+        {data.summary}
+      </div>
+      <Handle type="source" position={Position.Bottom} className="!bg-primary" />
+    </div>
+  );
+}
+
+const nodeTypes = {
+  start: StartNodeView,
+  step: StepNodeView,
+} as unknown as NodeTypes;
+
+function StepCanvas({
+  steps,
+  name,
+  target,
+  schedule,
+  selectedId,
+  onSelect,
+}: {
+  steps: WorkflowStep[];
+  name: string;
+  target: string;
+  schedule: string;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const positionsRef = useRef<Record<string, XYPosition>>({});
+  const [nodes, setNodes] = useState<Node[]>([]);
+
+  useEffect(() => {
+    const next: Node[] = [
+      {
+        id: "start",
+        type: "start",
+        position: positionsRef.current["start"] ?? { x: 0, y: 0 },
+        data: { name, target, schedule },
+        deletable: false,
+      },
+      ...steps.map((s, i) => ({
+        id: s.id,
+        type: "step",
+        position: positionsRef.current[s.id] ?? { x: 0, y: (i + 1) * 110 },
+        selected: selectedId === s.id,
+        data: {
+          index: i,
+          name: TOOL_MAP[s.tool]?.name ?? s.tool,
+          category: TOOL_MAP[s.tool]?.category ?? "",
+          summary: argsSummary(s.args),
+        },
+      })),
+    ];
+    setNodes(next);
+  }, [steps, name, target, schedule, selectedId]);
+
+  const edges: Edge[] = useMemo(() => {
+    const ids = ["start", ...steps.map((s) => s.id)];
+    return ids.slice(0, -1).map((a, i) => ({
+      id: `${a}-${ids[i + 1]}`,
+      source: a,
+      target: ids[i + 1],
+      animated: true,
+    }));
+  }, [steps]);
+
+  return (
+    <ReactFlowProvider>
+      <ReactFlow
+        key={steps.length}
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        onNodesChange={(changes) => {
+          for (const c of changes) {
+            if (c.type === "position" && c.position) positionsRef.current[c.id] = c.position;
+          }
+          setNodes((nds) => applyNodeChanges(changes, nds));
+        }}
+        onNodeClick={(_, node) => {
+          if (node.type === "step") onSelect(node.id);
+        }}
+        nodesConnectable={false}
+        edgesFocusable={false}
+        deleteKeyCode={null}
+        fitView
+        fitViewOptions={{ padding: 0.2 }}
+        minZoom={0.3}
+      >
+        <Background gap={16} />
+        <MiniMap pannable zoomable className="!bottom-2 !right-2" />
+        <Controls showInteractive={false} className="!bottom-2 !left-2" />
+      </ReactFlow>
+    </ReactFlowProvider>
+  );
+}
+
+function StepArgsPanel({
   step,
   index,
   total,
   onChange,
   onRemove,
   onMove,
+  onClose,
 }: {
   step: WorkflowStep;
   index: number;
@@ -451,43 +626,21 @@ function StepEditor({
   onChange: (s: WorkflowStep) => void;
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
+  onClose: () => void;
 }) {
   const def = TOOL_MAP[step.tool];
   return (
-    <Card className="p-3">
+    <div className="flex w-full shrink-0 flex-col rounded-lg border bg-background p-3 lg:w-64">
       <div className="flex items-center gap-2">
         <Badge variant="secondary" className="font-normal">
           {index + 1}. {def.name}
         </Badge>
-        <Badge variant="outline" className="font-normal">
-          {def.category}
-        </Badge>
         <div className="flex-1" />
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-6"
-          onClick={() => onMove(-1)}
-          disabled={index === 0}
-          aria-label="Move up"
-        >
-          <ArrowUp className="size-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-6"
-          onClick={() => onMove(1)}
-          disabled={index === total - 1}
-          aria-label="Move down"
-        >
-          <ArrowDown className="size-3.5" />
-        </Button>
-        <Button size="icon" variant="ghost" className="size-6" onClick={onRemove} aria-label="Remove step">
+        <Button size="icon" variant="ghost" className="size-6" onClick={onClose} aria-label="Close panel">
           <X className="size-3.5" />
         </Button>
       </div>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-2 flex-1 space-y-2 overflow-y-auto lg:max-h-[240px]">
         {def.fields.map((f) => (
           <div key={f.key} className="grid gap-1">
             <Label className="text-xs">{f.label}</Label>
@@ -501,6 +654,34 @@ function StepEditor({
           </div>
         ))}
       </div>
-    </Card>
+      <div className="mt-2 flex gap-1 border-t pt-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 flex-1 px-2 text-xs"
+          onClick={() => onMove(-1)}
+          disabled={index === 0}
+        >
+          <ArrowUp className="size-3" /> Up
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 flex-1 px-2 text-xs"
+          onClick={() => onMove(1)}
+          disabled={index === total - 1}
+        >
+          <ArrowDown className="size-3" /> Down
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+          onClick={onRemove}
+        >
+          Delete
+        </Button>
+      </div>
+    </div>
   );
 }
