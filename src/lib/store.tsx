@@ -178,6 +178,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             ),
           };
         });
+        // one-shot hydration from localStorage — the initial render must match
+        // the server, so reading external state synchronously on mount is intended
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setState(saved);
       }
     } catch {
@@ -188,7 +191,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [scheduleTick, setScheduleTick] = useState(0);
   const [runnerOffline, setRunnerOffline] = useState(false);
   const stateRef = useRef(state);
-  stateRef.current = state;
+  // keep the ref in an effect — mutating refs during render is not allowed
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   /* persist */

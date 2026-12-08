@@ -48,10 +48,29 @@ export function useToolHealth(intervalMs = 30_000) {
   }, []);
 
   useEffect(() => {
-    void reload();
-    const iv = setInterval(() => void reload(), intervalMs);
-    return () => clearInterval(iv);
-  }, [intervalMs, reload]);
+    let alive = true;
+    // async body: setState only runs after await, never synchronously inside
+    // the effect (react-hooks/set-state-in-effect)
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/real-run/health");
+        if (!res.ok) throw new Error("health unavailable");
+        if (!alive) return;
+        setHealth((await res.json()) as ToolHealth);
+        setFailed(false);
+      } catch {
+        if (alive) setFailed(true);
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+    void poll();
+    const iv = setInterval(() => void poll(), intervalMs);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+    };
+  }, [intervalMs]);
 
   return { health, failed, loading, reload };
 }

@@ -2,13 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Menu, Moon, Sun, X, CircleHelp, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpDrawer } from "@/components/help-drawer";
 import { useToolHealth } from "@/lib/use-tool-health";
+import { useMounted } from "@/lib/use-mounted";
 import { useStore, relativeTime } from "@/lib/store";
+
+// The <html> element's class attribute is the single source of truth for the
+// theme (it is also set before first paint by the inline script in layout.tsx).
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
 
 const NAV = [
   { href: "/", label: "Dashboard" },
@@ -31,15 +43,16 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 function ThemeToggle() {
-  const [mounted, setMounted] = useState(false);
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
+  const mounted = useMounted();
+  const dark = useSyncExternalStore(
+    subscribeTheme,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );
   const flip = () => {
     const next = !dark;
-    setDark(next);
+    // Toggling the class notifies subscribeTheme (MutationObserver), which
+    // re-reads `dark` — no local state to keep in sync.
     document.documentElement.classList.toggle("dark", next);
     document.documentElement.dataset.theme = next ? "dark" : "light";
     try {
@@ -58,8 +71,7 @@ function ThemeToggle() {
 
 function LatestRunBadge({ className }: { className?: string }) {
   const { state } = useStore();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   if (!mounted) return null;
   const latest = state.runs[0];
   if (!latest) return null;
@@ -84,8 +96,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { runnerOffline } = useStore();
   const { health } = useToolHealth(60_000);
 
-  // close the mobile menu whenever the route changes
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // close the mobile menu whenever the route changes — adjust state during
+  // render (React-recommended) instead of setState inside an effect
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    if (menuOpen) setMenuOpen(false);
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMounted } from "@/lib/use-mounted";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import {
   Background,
@@ -47,7 +48,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -134,8 +134,7 @@ function WorkflowCard({
   onDelete: () => void;
 }) {
   const { state, scheduleTick, stopRun } = useStore();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const lastRun = useMemo(
     () => state.runs.find((r) => r.workflowId === wf.id),
