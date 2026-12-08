@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.gitignore
+.github
+.env
+.env.*
+nohup.out
+*.log
+.DS_Store
+README.md
+Dockerfile
+.dockerignore
+docker-compose*.yml
+.agents
+.commandcode

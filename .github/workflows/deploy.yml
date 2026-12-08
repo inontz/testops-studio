@@ -1,0 +1,114 @@
+name: Deploy
+
+# Runs on GitHub-hosted runners and publishes the image to the self-hosted
+# Nexus registry. The deploy host then pulls it by digest.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  # Nexus docker-hosted repository: <host>/repository/<repo>/<image>.
+  REGISTRY: nexus.inontz.me
+  # Docker references are <host>/<repo>/<image>; the /repository/ UI path
+  # must not be included.
+  IMAGE_NAME: nexus.inontz.me/docker-hosted/testops-studio
+
+jobs:
+  build-and-push:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Nexus
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.NEXUS_USERNAME }}
+          password: ${{ secrets.NEXUS_PASSWORD }}
+
+      - name: Derive image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=long,prefix=sha-
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    # GitHub-hosted runners cannot reach 192.168.1.14 (private LAN). This
+    # runner lives on the deploy host (the docker VM), so it only pulls — the
+    # build already happened on GitHub and was pushed to Nexus.
+    needs: build-and-push
+    runs-on: [self-hosted, linux, x64, deploy]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Pull and restart
+        env:
+          IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ needs.build-and-push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          deploy_dir="/opt/testops-studio"
+          cd "$deploy_dir"
+
+          install -m 644 "${GITHUB_WORKSPACE}/docker-compose.prod.yml" "$deploy_dir/docker-compose.yml"
+
+          # Runtime configuration lives on the host, never in the repository.
+          if [ ! -f .env ]; then
+            echo "::error::$deploy_dir/.env is missing. Create it from .env.example first."
+            exit 1
+          fi
+
+          # Pinned by digest so a retagged `latest` cannot change what runs.
+          export IMAGE_REF
+          docker compose pull
+          docker compose up -d --remove-orphans
+          docker image prune -f
+
+      - name: Wait for health
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            status=$(docker inspect testops-studio --format '{{.State.Health.Status}}' 2>/dev/null || echo unknown)
+            echo "health: $status"
+            [ "$status" = "healthy" ] && exit 0
+            if [ "$status" = "unhealthy" ]; then
+              docker logs --tail 50 testops-studio || true
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::container did not become healthy in time"
+          docker logs --tail 50 testops-studio || true
+          exit 1

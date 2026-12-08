@@ -1,0 +1,38 @@
+# Production compose. CI publishes the image to the Nexus registry and the
+# deploy host pulls it, so nothing is built on the server.
+#
+# The workflow installs this file as `<DEPLOY_DIR>/docker-compose.yml` next to a
+# `.env` that holds the runtime configuration (see .env.example).
+services:
+  testops-studio:
+    image: ${IMAGE_REF:-nexus.inontz.me/docker-hosted/testops-studio:latest}
+    container_name: testops-studio
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-4183}:4183"
+    environment:
+      PORT: 4183
+      HOSTNAME: 0.0.0.0
+      # Where real runs are executed: SSH target of the docker host.
+      # If this app runs on the docker VM itself, point it at that host.
+      TESTOPS_DOCKER_SSH: "${TESTOPS_DOCKER_SSH:-root@192.168.1.14}"
+    volumes:
+      # Real runs SSH out of the container — key lives on the host, never in
+      # the image. known_hosts is needed for strict host key checking.
+      - ${SSH_KEY_DIR:-/root/.ssh}:/home/bun/.ssh:ro
+    user: bun
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://127.0.0.1:4183/api/health
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
